@@ -149,3 +149,26 @@ Automated follow-ups: exercise seed rejection for unsupported environments,
 non-loopback hosts and unmarked databases; run the seed twice and verify
 transactional rollback on a conflicting reference; and exercise migration
 apply, revert and reapply from a disposable empty database in CI.
+
+## Operational maintenance (BE-014)
+
+`OperationsModule` exports `OperationsService.open`, `verify`, `close`, and
+`read`. Each operation calls `AccessPolicy` for its exact intervention UUID;
+this module does not provide grants, controllers or a demo-to-production
+adapter. Mutations use the same transaction to write operational history
+and its audit event.
+
+`maintenance_intervention` records who opened or closed a scoped intervention
+and its observed mode; `maintenance_verification` preserves each check and
+its actor. Closing does not set the system to normal. A passing result
+checks only local case/reference consistency and audit consultation links;
+it proves neither full recovery nor unchanged audit content. `partial`
+means limited checks passed during a degraded or maintenance observation,
+not that global operation has recovered. Failed or absent verification
+leaves the result `unverified`. Rollback refuses to drop populated history.
+
+After migrating an isolated PostgreSQL 17 database, run the two affected
+suites with `npm run test:e2e -- --runTestsByPath test/operations.e2e-spec.ts
+test/audit.e2e-spec.ts`. The default policy still denies access. Live grants,
+recovery checks beyond these invariants, and real HTTP/UI integration are
+not provided by this increment.

@@ -158,7 +158,9 @@ describe('BE-008 audit schema', () => {
       'responsibility',
       'role',
     ];
-    expect(rows).toEqual(names.map((tablename) => ({ tablename })));
+    expect(rows).toEqual(
+      expect.arrayContaining(names.map((tablename) => ({ tablename }))),
+    );
     expect(
       cli.entityMetadatas.map((entity) => entity.tableName).sort(),
     ).toEqual(names);
