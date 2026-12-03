@@ -1,13 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 import { AccessPolicy } from '../../common/security/access-policy';
+import { caseReadScope } from '../../common/security/case-read-scope';
 import type { CurrentActor } from '../../common/security/current-actor';
 import { AuditService } from '../audit/audit.service';
 import { CASE_SCOPES, type CaseScope } from './cases.constants';
@@ -428,6 +428,11 @@ export class CasesService {
   ): Promise<CaseListResponse> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
+    await this.policy.assertAllowed({
+      actor,
+      action: 'case:list',
+      resource: { type: 'case' },
+    });
 
     return this.audit.mandatoryRead(
       {
@@ -439,25 +444,12 @@ export class CasesService {
         occurredAt: new Date(),
       },
       async (tx) => {
-        await this.policy.assertAllowed({
-          actor,
-          action: 'case:read',
-          resource: { type: 'case' },
-        });
-
-        const conditions: string[] = [];
-        const params: unknown[] = [];
+        const conditions = [caseReadScope('c.id', '$1')];
+        const params: unknown[] = [actor.id];
         const pushParam = (val: unknown): string => {
           params.push(val);
           return `$${params.length}`;
         };
-
-        if (!actor.roles.includes('supervisor')) {
-          const p = pushParam(actor.id);
-          conditions.push(
-            `EXISTS (SELECT 1 FROM responsibility sr WHERE sr.case_id = c.id AND sr.holder_id = ${p} AND sr.ended_at IS NULL)`,
-          );
-        }
 
         if (query.spaceCode !== undefined) {
           const p = pushParam(query.spaceCode);
@@ -620,6 +612,15 @@ export class CasesService {
     actor: CurrentActor,
     caseId: string,
   ): Promise<CaseDetailResponse> {
+    const resourceAllowed = await this.policy.isAllowed({
+      actor,
+      action: 'case:read',
+      resource: { type: 'case', id: caseId },
+    });
+    if (resourceAllowed !== true) {
+      throw new NotFoundException('Case not found.');
+    }
+
     return this.audit.mandatoryRead(
       {
         actorId: actor.id,
@@ -632,34 +633,6 @@ export class CasesService {
         occurredAt: new Date(),
       },
       async (tx) => {
-        const capabilityAllowed = await this.policy.isAllowed({
-          actor,
-          action: 'case:read',
-          resource: { type: 'case' },
-        });
-        if (capabilityAllowed !== true) {
-          throw new ForbiddenException();
-        }
-
-        const resourceAllowed = await this.policy.isAllowed({
-          actor,
-          action: 'case:read',
-          resource: { type: 'case', id: caseId },
-        });
-        if (resourceAllowed !== true) {
-          throw new NotFoundException('Case not found.');
-        }
-
-        const params: unknown[] = [caseId];
-        let scopeSql = '';
-        if (!actor.roles.includes('supervisor')) {
-          params.push(actor.id);
-          scopeSql = `AND EXISTS (
-            SELECT 1 FROM responsibility sr
-            WHERE sr.case_id = c.id AND sr.holder_id = $2 AND sr.ended_at IS NULL
-          )`;
-        }
-
         const caseRows: {
           id: string;
           classification_code: 'ordinary' | 'special_route' | null;
@@ -674,8 +647,8 @@ export class CasesService {
                               FROM responsibility r WHERE r.case_id = c.id), c.incorporated_at)
                   ) AS updated_at
            FROM case_record c
-           WHERE c.id = $1 ${scopeSql}`,
-          params,
+           WHERE c.id = $1 AND ${caseReadScope('c.id', '$2')}`,
+          [caseId, actor.id],
         );
 
         const caseRow = caseRows[0];

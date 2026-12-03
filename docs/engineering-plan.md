@@ -12,16 +12,16 @@ Estado verificado el 2026-11-27: **1 Done, 4 Ready, 13 Backlog**. Este es el ún
 |---|---|---|---|
 | [BE-001](https://github.com/KiritoHyrules/vigilant-tribble/issues/2) | I1 | Done | Contrato ratificado e integrado mediante [PR #22](https://github.com/KiritoHyrules/vigilant-tribble/pull/22); Issue cerrado. |
 | [BE-002](https://github.com/KiritoHyrules/vigilant-tribble/issues/3) | I2 | Done | [Aprobación de I1](https://github.com/KiritoHyrules/vigilant-tribble/pull/20#pullrequestreview-6083824236); [PR #20](https://github.com/KiritoHyrules/vigilant-tribble/pull/20) fusionado por squash en [`2466758`](https://github.com/KiritoHyrules/vigilant-tribble/commit/2466758cd36a8b1be938b2a12df20c5fd51d55d6); Issue cerrado por `Closes #3`. |
-| [BE-003](https://github.com/KiritoHyrules/vigilant-tribble/issues/4) | I3 | Ready | Abierta; puede contrastar el contrato de expedientes con la base integrada. |
-| [BE-004](https://github.com/KiritoHyrules/vigilant-tribble/issues/5) | I4 | Ready | Abierta; puede avanzar el contrato documental. |
+| [BE-003](https://github.com/KiritoHyrules/vigilant-tribble/issues/4) | I1 (temporal; antes I3) | In progress | Continuación del [PR #27](https://github.com/KiritoHyrules/vigilant-tribble/pull/27), con contrato documental y autenticación incorporados; faltan verificaciones e integración. |
+| [BE-004](https://github.com/KiritoHyrules/vigilant-tribble/issues/5) | I4 | Done | Contrato documental integrado en [PR #26](https://github.com/KiritoHyrules/vigilant-tribble/pull/26); Issue cerrado. |
 | [BE-005](https://github.com/KiritoHyrules/vigilant-tribble/issues/6) | I1 (temporal; antes I5) | Done | [Contrato ratificado](../contracts/audit-exchange-operations-v1.md), integrado en [PR #24](https://github.com/KiritoHyrules/vigilant-tribble/pull/24); Issue cerrado. |
 | [BE-006](https://github.com/KiritoHyrules/vigilant-tribble/issues/7) | I1, con I2/I3 | Done | Migración, semilla ficticia y pruebas integradas con el PR que cierra el Issue #7. |
-| [BE-007a](https://github.com/KiritoHyrules/vigilant-tribble/issues/8) | I2 | Ready | G1 y tablas de identidad de BE-006 integrados. |
-| [BE-007b](https://github.com/KiritoHyrules/vigilant-tribble/issues/9) | I3 | Backlog | G1, BE-003, BE-006 y política de I2. |
+| [BE-007a](https://github.com/KiritoHyrules/vigilant-tribble/issues/8) | I1 (temporal; antes I2) | Done | [PR #28](https://github.com/KiritoHyrules/vigilant-tribble/pull/28) integrado en `d4191d4`; CI en verde e Issue cerrado. |
+| [BE-007b](https://github.com/KiritoHyrules/vigilant-tribble/issues/9) | I1 (temporal; antes I3) | In progress | Continuación del PR #27: lectura atribuida, restricciones y CI todavía pendientes. |
 | [BE-008](https://github.com/KiritoHyrules/vigilant-tribble/issues/10) | I1 (temporal; antes I5) | Done | Migración y servicio de auditoría incorporados por el PR que cierra el Issue #10; consumo HTTP de identidad y expedientes en las tarjetas respectivas. |
 | [BE-009a](https://github.com/KiritoHyrules/vigilant-tribble/issues/11) | I4 | Backlog | G1, contrato de BE-004, IDs y FK aprobados para persistencia. |
 | [BE-010](https://github.com/KiritoHyrules/vigilant-tribble/issues/12) | I1, con I2/I3 | Backlog | BE-007a, BE-007b y BE-008. |
-| [BE-011](https://github.com/KiritoHyrules/vigilant-tribble/issues/13) | I3 | Backlog | BE-007b, BE-008 y transiciones de BE-003. |
+| [BE-011](https://github.com/KiritoHyrules/vigilant-tribble/issues/13) | I1 (temporal; antes I3) | In progress | Se preservó la implementación de I3; faltan verificaciones de vínculos, atribución, auditoría e integración. |
 | [BE-009b](https://github.com/KiritoHyrules/vigilant-tribble/issues/14) | I4 | Backlog | BE-009a, BE-011, BE-008 y contrato de BE-004. |
 | [BE-012](https://github.com/KiritoHyrules/vigilant-tribble/issues/15) | I5 | Ready | Puede comenzar el trabajo que no requiere la salida ordinaria. La salida ordinaria sigue pendiente de BE-009b. |
 | [BE-013](https://github.com/KiritoHyrules/vigilant-tribble/issues/16) | I1 | Backlog | BE-007b y BE-011; BE-009b solo para pendientes documentales. |

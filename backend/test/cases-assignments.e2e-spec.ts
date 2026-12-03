@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
@@ -10,7 +11,6 @@ import {
   AccessPolicy,
   type AccessRequest,
 } from '../src/common/security/access-policy';
-import type { CurrentActor } from '../src/common/security/current-actor';
 import { AuditService } from '../src/modules/audit/audit.service';
 
 class TestPermissivePolicy extends AccessPolicy {
@@ -36,46 +36,38 @@ describe('BE-003 / BE-007b / BE-011 Cases and assignments (e2e, PostgreSQL)', ()
   const analyst1Id = randomUUID();
   const analyst2Id = randomUUID();
   const vocalId = randomUUID();
+  const origin = 'http://127.0.0.1:5173';
+  const cookies = new Map<string, string>();
 
-  function actorHeaders(id: string, roles: string[]): Record<string, string> {
+  function actorHeaders(
+    id: string,
+    expectedRoles?: readonly string[],
+  ): Record<string, string> {
+    const cookie = cookies.get(id);
+    if (!cookie) throw new Error('Synthetic session fixture not found');
+    const fixtureRole =
+      id === supervisorId ? 'supervisor' : id === vocalId ? 'vocal' : 'analyst';
+    if (expectedRoles && !expectedRoles.includes(fixtureRole)) {
+      throw new Error('Unexpected synthetic role');
+    }
     return {
-      'x-test-actor-id': id,
-      'x-test-actor-roles': roles.join(','),
+      Cookie: cookie,
+      Origin: origin,
+      'X-TRASU-CSRF': '1',
     };
   }
 
-  function attachTestActorMiddleware(targetApp: INestApplication): void {
-    targetApp.use(
-      (
-        req: { headers: Record<string, unknown>; actor?: CurrentActor },
-        _res: unknown,
-        next: () => void,
-      ) => {
-        const actorId = req.headers['x-test-actor-id'];
-        if (typeof actorId === 'string' && actorId.length > 0) {
-          const rawRoles = req.headers['x-test-actor-roles'];
-          const roles =
-            typeof rawRoles === 'string' && rawRoles.length > 0
-              ? rawRoles.split(',')
-              : [];
-          req.actor = { id: actorId, roles };
-        }
-        next();
-      },
-    );
-  }
-
   beforeAll(async () => {
-    // 1. Default fail-closed app (provisional DenyAllAccessPolicy)
+    // 1. Production access policy and guard.
     const closedMod = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
     closedApp = closedMod.createNestApplication();
-    attachTestActorMiddleware(closedApp);
+    closedApp.get(ConfigService).set('CORS_ORIGINS', origin);
     setupApp(closedApp);
     await closedApp.init();
 
-    // 2. App with test-only AccessPolicy simulating BE-007a grants
+    // 2. Isolate domain behavior behind test-only grants. The session guard is real.
     policy = new TestPermissivePolicy();
     const openMod = await Test.createTestingModule({
       imports: [AppModule],
@@ -85,7 +77,7 @@ describe('BE-003 / BE-007b / BE-011 Cases and assignments (e2e, PostgreSQL)', ()
       .compile();
 
     app = openMod.createNestApplication();
-    attachTestActorMiddleware(app);
+    app.get(ConfigService).set('CORS_ORIGINS', origin);
     setupApp(app);
     await app.init();
 
@@ -118,15 +110,33 @@ describe('BE-003 / BE-007b / BE-011 Cases and assignments (e2e, PostgreSQL)', ()
         `INSERT INTO identification_space(code, label) VALUES ($1, 'BE-007b Test Space')`,
         [spaceCode],
       );
+      for (const id of [supervisorId, analyst1Id, analyst2Id, vocalId]) {
+        const token = randomBytes(32).toString('base64url');
+        await tx.query(
+          `WITH new_account AS (
+             INSERT INTO account(participant_id, login_key, password_hash)
+             VALUES ($1,$2,'unusable-test-hash') RETURNING id
+           )
+           INSERT INTO auth_session(account_id,token_digest,issued_at,expires_at)
+           SELECT id,$3,clock_timestamp(),clock_timestamp()+interval '1 hour'
+           FROM new_account`,
+          [
+            id,
+            `assignments-${id}`,
+            createHash('sha256').update(token).digest(),
+          ],
+        );
+        cookies.set(id, `trasu_session=${token}`);
+      }
     });
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await closedApp?.close();
     await app?.close();
   });
 
-  it('rejects unauthenticated requests (401) and provisional DenyAllAccessPolicy (403)', async () => {
+  it('rejects unauthenticated requests (401) and supervisor requests without effective grants (403)', async () => {
     await request(closedApp.getHttpServer()).get('/api/v1/cases').expect(401);
     await request(closedApp.getHttpServer())
       .post('/api/v1/cases/incorporate')
@@ -178,9 +188,14 @@ describe('BE-003 / BE-007b / BE-011 Cases and assignments (e2e, PostgreSQL)', ()
     });
 
     // Missing classification creates open missing_classification incidence and blocks ordinary analysis readiness.
+    await db.query(
+      `INSERT INTO responsibility(case_id,scope,holder_id,started_at,source_kind,source_key)
+       VALUES ($1,'analyst',$2,clock_timestamp(),'test_fixture','intake-read')`,
+      [caseId, analyst1Id],
+    );
     const detail = await request(app.getHttpServer())
       .get(`/api/v1/cases/${caseId}`)
-      .set(actorHeaders(supervisorId, ['supervisor']))
+      .set(actorHeaders(analyst1Id))
       .expect(200);
     expect(detail.body).toMatchObject({
       id: caseId,

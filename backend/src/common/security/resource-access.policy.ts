@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { AccessPolicy, type AccessRequest } from './access-policy';
+import { caseReadScope } from './case-read-scope';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const maintenanceActions = [
@@ -26,16 +27,29 @@ export class ResourceAccessPolicy extends AccessPolicy {
     resource,
   }: AccessRequest): Promise<boolean> {
     const id = resource.id;
-    if (!id || !uuid.test(id) || !uuid.test(actor.id)) return false;
+    if (!uuid.test(actor.id)) return false;
+    if (
+      action === 'case:list' &&
+      resource.type === 'case' &&
+      id === undefined
+    ) {
+      const [match]: { allowed: boolean }[] = await this.db.query(
+        `SELECT EXISTS (
+          SELECT 1 FROM account a
+          JOIN participant_role pr ON pr.participant_id = a.participant_id
+          WHERE a.participant_id = $1 AND a.disabled_at IS NULL
+            AND pr.role_code IN ('analyst', 'vocal')
+        ) AS allowed`,
+        [actor.id],
+      );
+      return match.allowed;
+    }
+    if (!id || !uuid.test(id)) return false;
     if (action === 'case:read' && resource.type === 'case') {
       const [match]: { allowed: boolean }[] = await this.db.query(
         `SELECT EXISTS (
-           SELECT 1 FROM responsibility r JOIN participant_role pr
-             ON pr.participant_id = r.holder_id AND pr.role_code = r.scope
-           JOIN account a ON a.participant_id = r.holder_id AND a.disabled_at IS NULL
-           WHERE r.case_id = $1 AND r.holder_id = $2 AND r.ended_at IS NULL
-             AND r.started_at <= clock_timestamp()
-         ) AS allowed`,
+          SELECT 1 FROM case_record c WHERE c.id = $1 AND ${caseReadScope('c.id', '$2')}
+        ) AS allowed`,
         [id, actor.id],
       );
       return match.allowed;

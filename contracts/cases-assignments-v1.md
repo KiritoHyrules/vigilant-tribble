@@ -29,7 +29,7 @@ implementation boundary for BE-007b and BE-011.
 | DEC-CASE-002 | Unconfirmable references (`> 256` UTF-8 bytes or unknown `identification_space`) never truncate and never create a placeholder `case_record` (DEC-DATA-010). They persist intact in `case_intake(unresolved)` with a `case_incidence(unconfirmed_reference)` and `failure` audit evidence. |
 | DEC-CASE-003 | A `case_reference` unique conflict (`23505` on `(space_code, match_key)`) rolls back the provisional case transaction. A subsequent transaction reads the winning reference, checks concordance (`classificationCode` + optional `concordanceKey`), persists `case_intake` (`duplicate` if concordant, `collision` + `case_incidence(reference_collision)` if contradictory) with `case_id = null` and `failure` audit evidence, then returns `409 Conflict` without disclosing the winning `caseId`. |
 | DEC-CASE-004 | `match_key` comparison uses PostgreSQL `btrim(original_reference, ' ')` under `COLLATE "C"`. Input bytes are preserved verbatim without `.trim()`, case folding, Unicode normalization, or separator edits. Control characters and blank keys return `400`. |
-| DEC-CASE-005 | List/search (`GET /api/v1/cases`) authorizes capability first, filters by actor scope (`supervisor` vs current `responsibility` holder) **before** `COUNT(*)` and pagination, and sorts deterministically (`incorporated_at DESC, id DESC`). Detail (`GET /api/v1/cases/:id`) returns indistinguishable `404` for nonexistent and out-of-scope cases, and runs inside `AuditService.mandatoryRead` so audit failure returns `503` without releasing case data. |
+| DEC-CASE-005 | List/search (`GET /api/v1/cases`) checks collection capability (`case:list`) without granting access to any individual resource. It filters by current responsibility and matching active server-side membership **before** `COUNT(*)` and pagination, with no supervisor bypass, and sorts deterministically (`incorporated_at DESC, id DESC`). Detail (`GET /api/v1/cases/:id`) applies the same scope and returns indistinguishable `404` for nonexistent and out-of-scope cases. Both use `AuditService.mandatoryRead`, so audit failure returns `503` without releasing case data. |
 | DEC-CASE-006 | Initial assignment (`case:assign`) applies directly by an authorized `supervisor` only when no active holder exists for that `scope` (`analyst` | `vocal`). Reassignment follows request → decision. |
 | DEC-CASE-007 | Reassignment request (`reassignment:request`) may only be submitted by the active holder of `(caseId, scope)` when no open (`decision_outcome IS NULL AND treatment_status IS NULL`) request exists for that `(caseId, scope)`. |
 | DEC-CASE-008 | Reassignment decision (`reassignment:decide`) locks `case_record` first (`FOR UPDATE`), then `reassignment_request`. After locking, it checks active `responsibility` and samples `clock_timestamp()` in PostgreSQL with microsecond precision (lossless UTC string, never JS `Date` round-trip). Stale context marks `requires_treatment = true`, inserts `reassignment_stale_attempt`, emits `failure/stale_context` audit evidence, commits, and then throws `409`. Retries while `requires_treatment = true` fail with `409`. |
@@ -41,7 +41,7 @@ implementation boundary for BE-007b and BE-011.
 | Method & Route | Operation | Action / Resource | Actor Rule | Status Codes |
 |---|---|---|---|---|
 | `POST /api/v1/cases/incorporate` | Incorporate case or persist unresolved intake | `case:incorporate` / `intake` | `AccessPolicy` | `201` (confirmed), `202` (unresolved), `400`, `401`, `403`, `409` (duplicate/collision), `503` |
-| `GET /api/v1/cases` | List/search authorized cases | `case:read` / `case` | `AccessPolicy` + scope filter (`supervisor` or active holder) | `200`, `400`, `401`, `403`, `503` |
+| `GET /api/v1/cases` | List/search authorized cases | `case:list` / `case` (no ID); audit: `case:read` | Active account and analyst/vocal membership for entry; individual rows require current responsibility and matching membership | `200`, `400`, `401`, `403`, `503` |
 | `GET /api/v1/cases/intake` | List authorized intake records | `case:incorporate` / `intake` | `AccessPolicy` (`supervisor` or own submissions) | `200`, `401`, `403` |
 | `GET /api/v1/cases/:id` | Authorized case detail (with references, holders, history, incidences, inst. doc refs) | `case:read` / `case` (`id`) | `AccessPolicy` + scope filter | `200`, `400`, `401`, `403`, `404`, `503` |
 | `POST /api/v1/cases/:id/assignments` | Initial assignment for `analyst` or `vocal` | `case:assign` / `case` (`id`) | `AccessPolicy` + `supervisor` role | `201`, `400`, `401`, `403`, `404`, `409`, `503` |
@@ -58,7 +58,7 @@ implementation boundary for BE-007b and BE-011.
 | `frontend/src/data/expedients.ts` | `Expedient` → `case_record` + primary `case_reference` + `responsibility` + `participant` | `type`, `action`, `status` are UI work-card labels, not stored `classification_code`. |
 | `frontend/src/data/reassignment.ts` | `ReassignmentRequest` → `reassignment_request` | Maps `Pendiente de evaluación` (`decision_outcome IS NULL`), `Aprobada`, `Rechazada`. |
 | `frontend/src/types/navigation.ts` | `Actor` → `role.code` (`analyst`, `supervisor`, `reviewer`, `vocal`, `exchange`, `support`, `auditor`) | UI labels only; server enforces roles/grants. |
-| `frontend/src/views/PendingView.tsx` | `GET /api/v1/cases` scoped to active holder / supervisor | Derived operational readiness (`missingClassification`, `missingScopes`). |
+| `frontend/src/views/PendingView.tsx` | `GET /api/v1/cases` scoped to attributed active holders | Derived operational readiness (`missingClassification`, `missingScopes`). |
 | `frontend/src/views/LocateView.tsx` | `GET /api/v1/cases?reference=...` | Authorization precedes count and pagination; `unassigned` maps to missing holder filter. |
 | `frontend/src/views/ExpedientDetail.tsx` | `GET /api/v1/cases/:id` | Shows `operationalSummary`, current holders, assignment history, institutional doc refs, incidences. |
 | `frontend/src/views/InitialAssignmentView.tsx` | `POST /api/v1/cases/:id/assignments` | Supervisor only; rejected (`409`) if scope already has holder. |
@@ -71,18 +71,22 @@ implementation boundary for BE-007b and BE-011.
 
 ### To I1 (Schema & migrations)
 
-Two incremental migrations follow `1795824000000-AuditEvidence.ts` (timestamps subject to I1 integration sequence):
+The centralized sequence includes the following case migrations after `1795827600000-LocalAuthentication.ts`:
 
 1. `1795880000000-CasesIntakeAndIncidences.ts` (BE-007b): `case_intake`, `case_incidence`, `case_institutional_document_ref`.
 2. `1795920000000-ReassignmentRequests.ts` (BE-011): `reassignment_request`, `reassignment_stale_attempt`.
+3. `1795925000000-CaseRelationshipIntegrity.ts`: composite relationship constraints for incidences and reassignment, including existing stale-attempt links. No additional tables.
 
-Also flagged for I1: `backend/test/audit.e2e-spec.ts` asserts exact 9-table equality (`toEqual(names)`); adding these 5 tables requires updating that assertion when I1 integrates these migrations into `main`.
+Use explicit, reviewed migrations. TypeORM's schema diff still reports naming,
+default, and generated-column drift in the existing schema; it can suggest
+dropping and recreating otherwise represented constraints. Do not apply that
+diff as a migration.
 
 ### To I2 (Authorization & `CurrentActor`)
 
 Compatible with `CurrentActor` (`{ id, roles }`), `AccessRequest`, and `AccessPolicy`.
 Actions used: `case:incorporate`, `case:read`, `case:assign`, `reassignment:request`, `reassignment:decide`, and candidate `reassignment:treat`.
-Pending BE-007a: real session resolution (`AuthenticatedGuard`), non-denying `AccessPolicy`, and confirmation of whether non-supervisor roles (e.g., `reviewer`, `exchange`) receive scoped `case:read` access.
+BE-007a provides real sessions and server-resolved participant identity. Collection access and exact attributed case reads are enabled as described above. Intake and reassignment access and write grants remain denied without approved attribution. Neither `reviewer`, `exchange`, nor `supervisor` membership alone grants case visibility.
 
 ### To I5 (Audit)
 

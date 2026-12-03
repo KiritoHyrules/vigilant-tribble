@@ -61,7 +61,7 @@ describe('CasesService (unit)', () => {
     );
     await expect(
       service.getCaseDetail(actor, randomUUID()),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.listIntake(actor, {})).rejects.toBeInstanceOf(
       ForbiddenException,
     );
@@ -232,7 +232,7 @@ describe('CasesService (unit)', () => {
     );
   });
 
-  it('filters listCases by holder scope before counting and pagination for non-supervisors', async () => {
+  it('filters listCases by effective holder scope before counting and pagination for every actor', async () => {
     const txQuery: QueryMock = jest
       .fn<Promise<unknown>, [string, unknown[]?]>()
       .mockResolvedValueOnce([{ total: '0' }])
@@ -251,12 +251,12 @@ describe('CasesService (unit)', () => {
 
     const res = await service.listCases(actor, { reference: 'EXP-SECRET' });
     expect(res).toEqual({ data: [], total: 0, page: 1, limit: 20 });
-    expect(txQuery.mock.calls[0]?.[0]).toContain('sr.ended_at IS NULL');
+    expect(txQuery.mock.calls[0]?.[0]).toContain('r.ended_at IS NULL');
     expect(txQuery.mock.calls[0]?.[1]).toContain(actor.id);
 
     txQuery.mockResolvedValueOnce([{ total: '0' }]).mockResolvedValueOnce([]);
     await service.listCases(supervisor, { reference: 'EXP-SECRET' });
-    expect(txQuery.mock.calls[2]?.[1]).toEqual(['EXP-SECRET']);
+    expect(txQuery.mock.calls[2]?.[1]).toEqual([supervisor.id, 'EXP-SECRET']);
   });
 
   it('returns indistinguishable 404 for out-of-scope or missing case detail and fails closed with 503 on audit failure', async () => {

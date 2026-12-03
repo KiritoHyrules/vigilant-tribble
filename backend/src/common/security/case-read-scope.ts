@@ -1,0 +1,13 @@
+/** Accepts only internal SQL identifiers and bound-parameter positions. */
+export function caseReadScope(
+  caseColumn: 'c.id',
+  actorParameter: '$1' | '$2',
+): string {
+  return `EXISTS (
+    SELECT 1 FROM responsibility r
+    JOIN participant_role pr ON pr.participant_id = r.holder_id AND pr.role_code = r.scope
+    JOIN account a ON a.participant_id = r.holder_id AND a.disabled_at IS NULL
+    WHERE r.case_id = ${caseColumn} AND r.holder_id = ${actorParameter}
+      AND r.ended_at IS NULL AND r.started_at <= clock_timestamp()
+  )`;
+}
