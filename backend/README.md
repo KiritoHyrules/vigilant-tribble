@@ -149,3 +149,15 @@ Automated follow-ups: exercise seed rejection for unsupported environments,
 non-loopback hosts and unmarked databases; run the seed twice and verify
 transactional rollback on a conflicting reference; and exercise migration
 apply, revert and reapply from a disposable empty database in CI.
+
+### Exchange simulator (BE-012)
+
+The in-process adapter in `src/modules/exchange/` produces synthetic
+confirmation, ambiguous timeout, or sanitized failure. It never calls an
+institutional service. Repeated attempts of the same logical exchange produce
+the same synthetic confirmation reference; that reference is not proof of
+delivery or evidence of durable deduplication.
+
+The adapter is not registered as an HTTP endpoint. Persisting attempts,
+enforcing idempotency, and authorizing treatment of ambiguous outcomes belong
+to the application layer. Ordinary dispatch remains gated on BE-009b.

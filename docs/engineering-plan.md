@@ -6,26 +6,26 @@
 
 ## Kanban operativo
 
-Estado verificado el 2026-11-27: **1 Done, 4 Ready, 13 Backlog**. Este es el único tablero operativo en Markdown; no mantener una copia local paralela. Los cambios de estado se registran en esta tabla con evidencia enlazada al Issue o PR. Una etiqueta histórica no prevalece sobre el cierre verificado de un Issue.
+Estado verificado el 2026-12-03. Este es el único tablero operativo en Markdown; los estados se respaldan con el Issue o PR. Una etiqueta histórica no prevalece sobre el cierre verificado de un Issue.
 
 | Tarjeta | Responsable | Estado | Evidencia o condición de entrada |
 |---|---|---|---|
 | [BE-001](https://github.com/KiritoHyrules/vigilant-tribble/issues/2) | I1 | Done | Contrato ratificado e integrado mediante [PR #22](https://github.com/KiritoHyrules/vigilant-tribble/pull/22); Issue cerrado. |
 | [BE-002](https://github.com/KiritoHyrules/vigilant-tribble/issues/3) | I2 | Done | [Aprobación de I1](https://github.com/KiritoHyrules/vigilant-tribble/pull/20#pullrequestreview-6083824236); [PR #20](https://github.com/KiritoHyrules/vigilant-tribble/pull/20) fusionado por squash en [`2466758`](https://github.com/KiritoHyrules/vigilant-tribble/commit/2466758cd36a8b1be938b2a12df20c5fd51d55d6); Issue cerrado por `Closes #3`. |
-| [BE-003](https://github.com/KiritoHyrules/vigilant-tribble/issues/4) | I3 | Ready | Abierta; puede contrastar el contrato de expedientes con la base integrada. |
-| [BE-004](https://github.com/KiritoHyrules/vigilant-tribble/issues/5) | I4 | Ready | Abierta; puede avanzar el contrato documental. |
+| [BE-003](https://github.com/KiritoHyrules/vigilant-tribble/issues/4) | I3 | Blocked | Contrato publicado en [PR #27](https://github.com/KiritoHyrules/vigilant-tribble/pull/27), pendiente de resolución de conflictos e integración. |
+| [BE-004](https://github.com/KiritoHyrules/vigilant-tribble/issues/5) | I4 | Done | Contrato documental integrado en [PR #26](https://github.com/KiritoHyrules/vigilant-tribble/pull/26); Issue cerrado. |
 | [BE-005](https://github.com/KiritoHyrules/vigilant-tribble/issues/6) | I1 (temporal; antes I5) | Done | [Contrato ratificado](../contracts/audit-exchange-operations-v1.md), integrado en [PR #24](https://github.com/KiritoHyrules/vigilant-tribble/pull/24); Issue cerrado. |
 | [BE-006](https://github.com/KiritoHyrules/vigilant-tribble/issues/7) | I1, con I2/I3 | Done | Migración, semilla ficticia y pruebas integradas con el PR que cierra el Issue #7. |
-| [BE-007a](https://github.com/KiritoHyrules/vigilant-tribble/issues/8) | I2 | Ready | G1 y tablas de identidad de BE-006 integrados. |
-| [BE-007b](https://github.com/KiritoHyrules/vigilant-tribble/issues/9) | I3 | Backlog | G1, BE-003, BE-006 y política de I2. |
+| [BE-007a](https://github.com/KiritoHyrules/vigilant-tribble/issues/8) | I1 | In review | [PR #28](https://github.com/KiritoHyrules/vigilant-tribble/pull/28), CI en verde; falta aprobación independiente. |
+| [BE-007b](https://github.com/KiritoHyrules/vigilant-tribble/issues/9) | I3 | Blocked | [PR #27](https://github.com/KiritoHyrules/vigilant-tribble/pull/27): conflictos, CI de backend y autorización de lectura por alcance pendientes. |
 | [BE-008](https://github.com/KiritoHyrules/vigilant-tribble/issues/10) | I1 (temporal; antes I5) | Done | Migración y servicio de auditoría incorporados por el PR que cierra el Issue #10; consumo HTTP de identidad y expedientes en las tarjetas respectivas. |
-| [BE-009a](https://github.com/KiritoHyrules/vigilant-tribble/issues/11) | I4 | Backlog | G1, contrato de BE-004, IDs y FK aprobados para persistencia. |
+| [BE-009a](https://github.com/KiritoHyrules/vigilant-tribble/issues/11) | I4 | In progress | P-01/P-03 ratificados y [`1795930000000-DocumentPersistence` reservado](https://github.com/KiritoHyrules/vigilant-tribble/issues/11#issuecomment-7388872573); P-05/P-06 pendientes para operaciones protegidas. |
 | [BE-010](https://github.com/KiritoHyrules/vigilant-tribble/issues/12) | I1, con I2/I3 | Backlog | BE-007a, BE-007b y BE-008. |
-| [BE-011](https://github.com/KiritoHyrules/vigilant-tribble/issues/13) | I3 | Backlog | BE-007b, BE-008 y transiciones de BE-003. |
+| [BE-011](https://github.com/KiritoHyrules/vigilant-tribble/issues/13) | I3 | Blocked | Implementación publicada en [PR #27](https://github.com/KiritoHyrules/vigilant-tribble/pull/27); falta validar restricciones, atribuciones e integración. |
 | [BE-009b](https://github.com/KiritoHyrules/vigilant-tribble/issues/14) | I4 | Backlog | BE-009a, BE-011, BE-008 y contrato de BE-004. |
-| [BE-012](https://github.com/KiritoHyrules/vigilant-tribble/issues/15) | I5 | Ready | Puede comenzar el trabajo que no requiere la salida ordinaria. La salida ordinaria sigue pendiente de BE-009b. |
+| [BE-012](https://github.com/KiritoHyrules/vigilant-tribble/issues/15) | I5 | In progress | Simulador independiente implementado y verificado localmente. Pendientes: persistencia de intentos, idempotencia duradera y tratamiento autorizado de resultados ambiguos; salida ordinaria depende de BE-009b. |
 | [BE-013](https://github.com/KiritoHyrules/vigilant-tribble/issues/16) | I1 | Backlog | BE-007b y BE-011; BE-009b solo para pendientes documentales. |
-| [BE-014](https://github.com/KiritoHyrules/vigilant-tribble/issues/17) | I5 | Ready | BE-008 y contrato de mantenimiento de BE-005 integrados; mantener autorización por operación. |
+| [BE-014](https://github.com/KiritoHyrules/vigilant-tribble/issues/17) | I1 (temporal; antes I5) | Blocked | Implementación parcial preservada en `4f9e364`; falta integrar BE-007a y verificar atribución, evidencia de recuperación y modo operacional visible. |
 | [BE-015](https://github.com/KiritoHyrules/vigilant-tribble/issues/18) | I1–I5, por módulo | Backlog | Flujo implementado y contrato aprobado por módulo. |
 | [BE-016](https://github.com/KiritoHyrules/vigilant-tribble/issues/19) | I1 e I2 | Backlog | G2 y autorización de proveedor, presupuesto y acceso. |
 
