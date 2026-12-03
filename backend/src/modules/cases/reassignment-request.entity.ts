@@ -2,10 +2,12 @@ import {
   Check,
   Column,
   Entity,
+  ForeignKey,
   Index,
   JoinColumn,
   ManyToOne,
   PrimaryColumn,
+  Unique,
 } from 'typeorm';
 import { Participant } from '../auth/identity.entity';
 import { CaseRecord, type SourceKind } from './case.entity';
@@ -15,6 +17,38 @@ export type DecisionOutcome = 'approved' | 'rejected';
 export type TreatmentStatus = 'superseded' | 'ineligible';
 
 @Entity('reassignment_request')
+@Unique('uq_reassignment_id_case_scope', ['id', 'caseId', 'scope'])
+@Unique('uq_reassignment_id_expected', ['id', 'expectedResponsibilityId'])
+@ForeignKey(
+  () => Responsibility,
+  ['expectedResponsibilityId', 'caseId', 'scope'],
+  ['id', 'caseId', 'scope'],
+  {
+    name: 'fk_reassignment_expected_scope',
+    onUpdate: 'RESTRICT',
+    onDelete: 'RESTRICT',
+  },
+)
+@ForeignKey(
+  () => Responsibility,
+  ['successorResponsibilityId', 'caseId', 'scope'],
+  ['id', 'caseId', 'scope'],
+  {
+    name: 'fk_reassignment_successor_scope',
+    onUpdate: 'RESTRICT',
+    onDelete: 'RESTRICT',
+  },
+)
+@ForeignKey(
+  () => ReassignmentRequest,
+  ['predecessorId', 'caseId', 'scope'],
+  ['id', 'caseId', 'scope'],
+  {
+    name: 'fk_reassignment_predecessor_scope',
+    onUpdate: 'RESTRICT',
+    onDelete: 'RESTRICT',
+  },
+)
 @Index('ix_reassignment_request_case', { synchronize: false })
 @Index('uq_reassignment_request_active', ['caseId', 'scope'], {
   unique: true,
@@ -176,6 +210,36 @@ export class ReassignmentRequest {
 }
 
 @Entity('reassignment_stale_attempt')
+@ForeignKey(
+  () => ReassignmentRequest,
+  ['requestId', 'caseId', 'scope'],
+  ['id', 'caseId', 'scope'],
+  {
+    name: 'fk_stale_attempt_request_scope',
+    onUpdate: 'RESTRICT',
+    onDelete: 'RESTRICT',
+  },
+)
+@ForeignKey(
+  () => ReassignmentRequest,
+  ['requestId', 'expectedResponsibilityId'],
+  ['id', 'expectedResponsibilityId'],
+  {
+    name: 'fk_stale_attempt_request_expected',
+    onUpdate: 'RESTRICT',
+    onDelete: 'RESTRICT',
+  },
+)
+@ForeignKey(
+  () => Responsibility,
+  ['observedResponsibilityId', 'caseId', 'scope'],
+  ['id', 'caseId', 'scope'],
+  {
+    name: 'fk_stale_attempt_observed_scope',
+    onUpdate: 'RESTRICT',
+    onDelete: 'RESTRICT',
+  },
+)
 @Index('ix_reassignment_stale_attempt_request', { synchronize: false })
 @Check(`source_kind IN ('manual_entry','institutional_feed','test_fixture')`)
 @Check(`btrim(source_key) <> ''`)
@@ -185,6 +249,12 @@ export class ReassignmentStaleAttempt {
 
   @Column('uuid', { name: 'request_id' })
   requestId: string;
+
+  @Column('uuid', { name: 'case_id' })
+  caseId: string;
+
+  @Column('text')
+  scope: 'analyst' | 'vocal';
 
   @Column('uuid', { name: 'expected_responsibility_id' })
   expectedResponsibilityId: string;

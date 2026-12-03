@@ -2,6 +2,7 @@ import {
   Check,
   Column,
   Entity,
+  ForeignKey,
   Index,
   JoinColumn,
   ManyToOne,
@@ -28,6 +29,7 @@ export type IncidenceKind =
 export type IncidenceStatus = 'open' | 'resolved';
 
 @Entity('case_intake')
+@Unique('uq_case_intake_id_case', ['id', 'caseId'])
 @Index('ix_case_intake_space_received', { synchronize: false })
 @Index('ix_case_intake_status_received', { synchronize: false })
 @Index('ix_case_intake_case', ['caseId'], { where: 'case_id IS NOT NULL' })
@@ -110,6 +112,11 @@ export class CaseIntake {
 }
 
 @Entity('case_incidence')
+@ForeignKey(() => CaseIntake, ['intakeId', 'caseId'], ['id', 'caseId'], {
+  name: 'fk_case_incidence_intake_case',
+  onUpdate: 'RESTRICT',
+  onDelete: 'RESTRICT',
+})
 @Index('ix_case_incidence_case', { synchronize: false })
 @Index('ix_case_incidence_intake', { synchronize: false })
 @Check(`case_id IS NOT NULL OR intake_id IS NOT NULL`)

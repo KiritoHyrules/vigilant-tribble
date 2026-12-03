@@ -6,11 +6,13 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryColumn,
+  Unique,
 } from 'typeorm';
 import { Participant } from '../auth/identity.entity';
 import { CaseRecord, type SourceKind } from './case.entity';
 
 @Entity('responsibility')
+@Unique('uq_responsibility_id_case_scope', ['id', 'caseId', 'scope'])
 @Index('uq_responsibility_current', ['caseId', 'scope'], {
   unique: true,
   where: 'ended_at IS NULL',

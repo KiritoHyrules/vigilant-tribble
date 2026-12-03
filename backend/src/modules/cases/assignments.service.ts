@@ -358,8 +358,8 @@ export class AssignmentsService {
           await tx.query(
             `INSERT INTO reassignment_stale_attempt (
                request_id, expected_responsibility_id, observed_responsibility_id,
-               attempted_by_id, attempted_at, source_kind, source_key
-             ) VALUES ($1, $2, $3, $4, $5::timestamptz, $6, $7)`,
+               attempted_by_id, attempted_at, source_kind, source_key, case_id, scope
+             ) VALUES ($1, $2, $3, $4, $5::timestamptz, $6, $7, $8, $9)`,
             [
               req.id,
               req.expected_responsibility_id,
@@ -368,6 +368,8 @@ export class AssignmentsService {
               occurredAt,
               dto.sourceKind,
               dto.sourceKey,
+              req.case_id,
+              req.scope,
             ],
           );
           await this.audit.recordEvent(tx, {
