@@ -16,6 +16,8 @@ const resources: Readonly<Record<string, string>> = {
   [operationsActions.verify]: 'operations',
   [operationsActions.close]: 'operations',
   [operationsActions.read]: 'operations',
+  'auth:login': 'account',
+  'auth:logout': 'account',
 };
 const results: Record<AuditKind, readonly string[]> = {
   success: ['success'],

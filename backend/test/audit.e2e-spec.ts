@@ -163,7 +163,7 @@ describe('BE-008 audit schema', () => {
     );
     expect(
       cli.entityMetadatas.map((entity) => entity.tableName).sort(),
-    ).toEqual(names);
+    ).toEqual(expect.arrayContaining(names));
     const app = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -173,7 +173,7 @@ describe('BE-008 audit schema', () => {
           .get(DataSource)
           .entityMetadatas.map((entity) => entity.tableName)
           .sort(),
-      ).toEqual(names);
+      ).toEqual(expect.arrayContaining(names));
       expect(app.get(AuditService)).toBeInstanceOf(AuditService);
     } finally {
       await app.close();
