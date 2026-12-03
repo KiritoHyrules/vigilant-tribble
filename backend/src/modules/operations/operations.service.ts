@@ -148,7 +148,8 @@ export class OperationsService {
     });
   }
 
-  read(actor: CurrentActor, correlationId: string, id: string) {
+  async read(actor: CurrentActor, correlationId: string, id: string) {
+    await this.authorize(actor, operationsActions.read, id);
     return this.audit.mandatoryRead(
       {
         actorId: actor.id,
@@ -160,7 +161,6 @@ export class OperationsService {
         resourceId: id,
       },
       async (tx) => {
-        await this.authorize(actor, operationsActions.read, id);
         const [intervention]: Intervention[] = await tx.query(
           'SELECT * FROM maintenance_intervention WHERE id = $1',
           [id],

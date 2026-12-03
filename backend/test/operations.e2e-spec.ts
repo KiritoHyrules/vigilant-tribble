@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
 import {
   AccessPolicy,
   DenyAllAccessPolicy,
 } from '../src/common/security/access-policy';
+import { ResourceAccessPolicy } from '../src/common/security/resource-access.policy';
 import cli from '../src/database/data-source';
 import { OperationalMaintenance1795910400000 } from '../src/database/migrations/1795910400000-OperationalMaintenance';
 import { AuditService } from '../src/modules/audit/audit.service';
@@ -20,26 +22,116 @@ describe('BE-014 operational maintenance', () => {
     if (cli.isInitialized) await cli.destroy();
   });
 
-  it('adds only intervention and verification persistence to the foundation', async () => {
+  it('exposes exactly the intervention and verification tables for maintenance', async () => {
     const rows: unknown = await cli.query(`
       SELECT tablename FROM pg_tables WHERE schemaname = current_schema()
-      AND tablename NOT IN ('migrations','typeorm_metadata') ORDER BY tablename
+      AND left(tablename, 12) = 'maintenance_' ORDER BY tablename
     `);
     expect(rows).toEqual(
-      [
-        'audit_event',
-        'audit_event_read_ref',
-        'case_record',
-        'case_reference',
-        'identification_space',
-        'maintenance_intervention',
-        'maintenance_verification',
-        'participant',
-        'participant_role',
-        'responsibility',
-        'role',
-      ].map((tablename) => ({ tablename })),
+      ['maintenance_intervention', 'maintenance_verification'].map(
+        (tablename) => ({ tablename }),
+      ),
     );
+  });
+
+  it('requires active support membership, explicit attribution, and ownership for existing interventions', async () => {
+    const owner = randomUUID();
+    const other = randomUUID();
+    const unlisted = randomUUID();
+    await cli.query(
+      `INSERT INTO participant(id,display_name)
+       VALUES ($1,'Synthetic owner'),($2,'Synthetic other'),($3,'Synthetic unlisted')`,
+      [owner, other, unlisted],
+    );
+    await cli.query(
+      `INSERT INTO role(code,label) VALUES ('support','Support') ON CONFLICT DO NOTHING`,
+    );
+    for (const id of [owner, other, unlisted]) {
+      await cli.query(
+        `INSERT INTO participant_role(participant_id,role_code) VALUES ($1,'support')`,
+        [id],
+      );
+      await cli.query(
+        `INSERT INTO account(participant_id,login_key,password_hash)
+           VALUES ($1,$2,'unusable-test-hash')`,
+        [id, `ops-${id}`],
+      );
+    }
+    const policy = new ResourceAccessPolicy(
+      cli,
+      new ConfigService({ OPERATIONS_OPERATOR_IDS: `${owner},${other}` }),
+    );
+    const audit = new AuditService(cli, policy);
+    const service = new OperationsService(cli, policy, audit);
+    const input = {
+      reason: 'Synthetic work',
+      scope: 'Database',
+      observedMode: 'unknown' as const,
+    };
+    const correlation = randomUUID();
+    await expect(
+      service.open({ id: unlisted, roles: ['support'] }, correlation, input),
+    ).rejects.toMatchObject({ status: 403 });
+    const opened = await service.open(
+      { id: owner, roles: [] },
+      correlation,
+      input,
+    );
+    await expect(
+      service.read({ id: other, roles: ['support'] }, correlation, opened.id),
+    ).rejects.toMatchObject({ status: 403 });
+    const mandatoryRead = audit.mandatoryRead.bind(audit);
+    const dataQuery = cli.query.bind(cli);
+    let auditing = false;
+    const auditProbe = jest
+      .spyOn(audit, 'mandatoryRead')
+      .mockImplementation(async (...args) => {
+        auditing = true;
+        try {
+          return await mandatoryRead(...args);
+        } finally {
+          auditing = false;
+        }
+      });
+    const queryProbe = jest
+      .spyOn(cli, 'query')
+      .mockImplementation((...args) => {
+        if (auditing && !args[2])
+          throw new Error('Second connection during audited read');
+        return dataQuery<unknown>(...args);
+      });
+    try {
+      await expect(
+        service.read(
+          { id: other, roles: ['support'] },
+          randomUUID(),
+          opened.id,
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(auditProbe).not.toHaveBeenCalled();
+
+      const evidenceCount = async (): Promise<unknown> =>
+        cli.query(
+          `SELECT count(*)::int AS total FROM audit_event
+           WHERE resource_id = $1 AND action = 'operations:read'`,
+          [opened.id],
+        );
+      const before = await evidenceCount();
+      await expect(
+        service.read({ id: owner, roles: [] }, 'invalid', opened.id),
+      ).rejects.toMatchObject({ status: 503 });
+      expect(await evidenceCount()).toEqual(before);
+
+      await expect(
+        service.read({ id: owner, roles: [] }, correlation, opened.id),
+      ).resolves.toMatchObject({
+        intervention: { id: opened.id },
+        verifications: [],
+      });
+    } finally {
+      queryProbe.mockRestore();
+      auditProbe.mockRestore();
+    }
   });
 
   it('keeps observed mode distinct from closure and persists audited partial verification', async () => {

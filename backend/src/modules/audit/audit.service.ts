@@ -215,7 +215,7 @@ export class AuditService {
     return this.database.transaction((tx) => this.recordEvent(tx, event));
   }
 
-  /** Consumers perform their own resource authorization inside the callback. */
+  /** Consumers are responsible for authorizing the data selected for the read. */
   async mandatoryRead<T>(
     event: Omit<AuditEventInput, 'kind' | 'resultCode' | 'consultedEventIds'>,
     selectAuthorized: (
