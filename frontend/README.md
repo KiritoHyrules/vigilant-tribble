@@ -129,6 +129,10 @@ open, record bounded local checks, close and read one attributed intervention.
 The declared mode is shown apart from observed checks, and closure is never
 presented as recovery.
 
+`/?access=real&area=evidence` consults one audit event by UUID (RF-023). The
+consultation is itself recorded; missing and out-of-scope events share one
+message, and there is no listing until the visibility matrix is ratified.
+
 The browser uses same-origin `/api/v1/`. In development, setting
 `TRASU_DEV_API_PORT` to the local Nest port enables the Vite proxy and binds
 Vite to `127.0.0.1`. The backend's development-only HTTP session policy also
