@@ -10,10 +10,16 @@ La URL raíz sirve directamente el login real de TRASU; ya no hay ventana HTTP
 Basic ni Secret File `g2.htpasswd`. `/health` es la única ruta sin sesión. El
 resto de la API exige sesión, autorización por recurso y CSRF, y el API solo
 escucha en loopback. El límite de intentos de login es por cliente: nginx toma
-la primera IP de `X-Forwarded-For` (Render fija ahí el cliente real), la escribe
-en `X-TRASU-Client-IP` y la firma con `X-TRASU-Proxy-Proof`; sin esa prueba el
-API falla cerrado a un cupo compartido. La demostración simulada queda en
-`?access=demo` y está rotulada como tal. No habilitar auto-deploy.
+`CF-Connecting-IP`, la única dirección que Cloudflare escribe en el borde
+público y que rechaza si el cliente intenta imponerla (error 1000), la escribe
+en `X-TRASU-Client-IP` y la firma con `X-TRASU-Proxy-Proof`. No usa
+`X-Forwarded-For`: Cloudflare le agrega direcciones a una cadena que el cliente
+puede preparar, así que su primera entrada es falsificable. Si
+`CF-Connecting-IP` falta o no es una sola dirección, el API falla cerrado a un
+cupo compartido. El tráfico por la red privada de Render no pasa por Cloudflare
+y podría imponer esa cabecera; este servicio no recibe tráfico de otros
+servicios del workspace. La demostración simulada queda en `?access=demo` y
+está rotulada como tal. No habilitar auto-deploy.
 
 ## 1. Destino aislado y secretos (después de autorización)
 
@@ -145,7 +151,13 @@ try {
    sesión, buscar, abrir `G2-PREVIEW-VISIBLE`, comprobar que
    `G2-PREVIEW-HIDDEN` responde `404`, revisar la auditoría y cerrar sesión.
    `?access=demo` debe seguir mostrando la demostración simulada. Si una ruta de
-   datos queda abierta sin sesión, suspender la exposición. Después de
+   datos queda abierta sin sesión, suspender la exposición. Antes de retirar
+   Basic Auth, comprobar el borde: una petición con `CF-Connecting-IP` impuesta
+   por el cliente debe dar `403` (error 1000 de Cloudflare) y una con
+   `X-Forwarded-For` falsa no debe cambiar el cupo. Desde una red, 12 intentos
+   fallidos deben terminar en `429`; desde otra red, el primer intento debe dar
+   `401` independiente. Si ambos comparten el `429`, el borde no está
+   entregando `CF-Connecting-IP` y no se retira Basic Auth. Después de
    verificar, eliminar el Secret File `g2.htpasswd` en Render y volver a
    desplegar el mismo SHA; el entrypoint ya no lo exige. No migrar ni revertir
    Neon como parte del rollback del servicio.

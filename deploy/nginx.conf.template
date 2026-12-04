@@ -25,13 +25,16 @@ http {
   gzip_types application/javascript application/json image/svg+xml text/css;
   gzip_min_length 1024;
 
-  # Render sets the first X-Forwarded-For entry to the real client IP. Extract
-  # only that address: the API's per-client login limit rejects comma lists and
-  # would otherwise collapse every visitor into one shared bucket. Without the
-  # header we fall back to the socket peer, and the API fails closed.
-  map $http_x_forwarded_for $trasu_client_ip {
-    default $remote_addr;
-    ~^(?<client>[0-9A-Fa-f:.]+) $client;
+  # Public traffic reaches Render through Cloudflare, which appends to any
+  # caller-supplied X-Forwarded-For. Its leftmost entry is therefore attacker-
+  # controlled and must not key the login limit. CF-Connecting-IP is a single
+  # address written by Cloudflare, and Cloudflare rejects requests that try to
+  # supply it themselves (error 1000). Accept only one address here; a missing
+  # or malformed value becomes empty, so the API fails closed to a shared
+  # bucket instead of trusting a forged chain.
+  map $http_cf_connecting_ip $trasu_client_ip {
+    default "";
+    ~^(?<client>[0-9A-Fa-f:.]+)$ $client;
   }
 
   server {

@@ -152,6 +152,32 @@ recursos ni se publicaron secretos.
   Backend: lint, build, 42 unitarias y 48 e2e en PostgreSQL 17 desechable;
   frontend: typecheck y build. No se desplegó en Render ni se migró Neon en
   este incremento.
+- L21: Corrección de la fuente de identidad del cliente; reemplaza la premisa de
+  L20. La documentación de Render advierte que Cloudflare agrega direcciones a
+  un `X-Forwarded-For` que el cliente puede preparar, así que su primera
+  entrada es falsificable. Se cambió `deploy/nginx.conf.template` para tomar
+  `CF-Connecting-IP`: una sola dirección que Cloudflare escribe en el borde y
+  rechaza si el cliente intenta imponerla. El `map` acepta solo una dirección;
+  si falta o trae una lista, envía vacío y el API falla cerrado al cupo
+  compartido. La implementación de Delia (`loginPeer`) no se modificó: ya valida
+  `isIP` y falla cerrado. Comprobación en el servicio operativo: una petición
+  con `CF-Connecting-IP: 203.0.113.99` devolvió `403` (error 1000 de
+  Cloudflare) y una con `X-Forwarded-For: 198.51.100.77` devolvió `200`, lo que
+  confirma que el borde rechaza la cabecera de identidad impuesta y deja pasar
+  la cadena falsificable. Imagen local
+  `sha256:a85e12468b676cc012333b93926ba2d090e4a504f931372a4bcbe576a85bfac5`
+  con `nginx -t` correcto: smoke funcional igual a L20 (`/health` 200, `/` 200,
+  `?access=demo` 200, `/api/v1/cases` 401 sin cookie, login 204, `total=1`,
+  visible 200, oculto 404, logout 204 y 401 después) y pruebas anti-suplantación:
+  (A) 12 intentos fallidos con el mismo `CF-Connecting-IP` y 12
+  `X-Forwarded-For` distintos dieron `429` en el intento 13, y otro
+  `CF-Connecting-IP` obtuvo `401` independiente; (B) sin `CF-Connecting-IP` y
+  con `X-Forwarded-For` variable, el intento 13 dio `429` (cupo compartido);
+  (C) un `CF-Connecting-IP` con lista separada por comas cayó en el mismo cupo
+  compartido. El tráfico por la red privada de Render no pasa por Cloudflare y
+  podría imponer la cabecera; este servicio no recibe llamadas de otros
+  servicios del workspace. Basic Auth sigue activo en el servicio operativo y
+  no se desplegó este candidato.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
