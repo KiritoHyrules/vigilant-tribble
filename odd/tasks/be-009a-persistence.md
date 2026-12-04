@@ -28,3 +28,14 @@ Delivery: separate PR; Jest and isolated PostgreSQL 17.
 - L13: After Docker started, all six TypeORM migrations applied on disposable PostgreSQL 17. `1795930000000` reverted on empty document tables and reapplied. The e2e run passed 51 of 52 tests; the unchanged authentication suite reported a 5-second `beforeEach` timeout. Started one clean full-suite run with the engine already running and without changing tests or their timeout.
 - L14: The final retry did not start PostgreSQL: the local Docker Desktop Linux engine pipe was unavailable again. No tests ran on that retry. Do not infer a regression or mark the full suite green. With a stable local Docker engine, rerun the full backend e2e suite on disposable PostgreSQL 17 before requesting integration. No shared database or deployment was touched.
 - L15: On explicit resumption, Docker Desktop started and one full rerun on disposable PostgreSQL 17 passed 52/52 e2e, including authentication, with no test or timeout changes. All six migrations applied; the document migration reverted with empty document tables and reapplied. The earlier setup timeout did not recur. Build, lint and 37 unit tests had already passed on the same candidate sources. Populated upgrade against the combined schema, CI and cross-review remain distinct checks. P-05/P-06 still block protected routes and card completion.
+- L16: Populated upgrade passed on disposable PostgreSQL 17.12. Applied the
+  five byte-identical migrations from `main` (`a0f00f4`), then created a
+  synthetic participant, account, case and primary reference. TypeORM added
+  only `1795930000000`; the four full row snapshots and five existing ledger
+  entries were unchanged. The next migration run was a no-op. After upgrade,
+  an exact 10 MiB draft linked to the pre-existing case was readable with its
+  original SHA-256 and revision after rejecting a 10 MiB + 1 byte edit (400).
+  The first probe used reference equality for two buffers with identical
+  bytes; correcting the assertion, not application code, gave the passing
+  rerun. No migration or product source changed. The draft remains for
+  cross-review and transfer to I4; P-05/P-06 still gate protected routes.

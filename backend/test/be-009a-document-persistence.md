@@ -2,8 +2,9 @@
 
 Referencias: [Issue #11](https://github.com/KiritoHyrules/vigilant-tribble/issues/11) y
 [contrato BE-004](../../contracts/documentary-cycle-v1.md) (§§3, 8 y 9).
-BE-004 está integrado; las propuestas P-01 y P-03 publicadas en el Issue siguen
-pendientes de ratificación por I1.
+BE-004 está integrado. I1 ratificó P-01 y P-03 en el Issue #11. P-05 y P-06
+siguen pendientes para exponer rutas protegidas. Las descripciones
+condicionales de abajo conservan el plan original, no decisiones abiertas.
 
 ## Auditoría unitaria
 
@@ -43,7 +44,12 @@ y cada byte si se ratifican octetos. No normalizar para comparar, ni usar solo
 el nombre, la vista previa o la huella como prueba de igualdad. Para E-08A,
 verificar que las tres representaciones de prueba sean distintas antes de correrlo.
 
-## Integración con PostgreSQL · preparada, no ejecutada
+## Integración con PostgreSQL
+
+La suite del servicio y el upgrade con datos se verificaron en PostgreSQL
+17 desechable. El [log de integración](../../odd/tasks/be-009a-persistence.md)
+distingue las pruebas ejecutadas de los escenarios candidatos y de la futura
+exposición HTTP.
 
 Usar PostgreSQL 17 aislado y descartable, con las migraciones aprobadas aplicadas
 y `synchronize: false`. Crear expediente y participantes ficticios por escenario.
