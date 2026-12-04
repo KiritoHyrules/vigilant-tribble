@@ -216,6 +216,21 @@ registration fields. A populated rollback is refused to protect history.
 This service is not exposed over HTTP until document access and required audit
 rules are ratified. It does not send a version for review or trigger dispatch.
 
+### Authorized case reads (partial BE-007b)
+
+`GET /api/v1/cases` and `GET /api/v1/cases/:id` use the signed-in participant's
+active account, persisted role, and current case responsibility. Collection
+authorization does not grant access to all rows: scope applies before counting
+and pagination. An inaccessible detail is indistinguishable from a missing case
+(`404`). Mandatory audit persistence must succeed before data is returned.
+
+The detail preserves references, holders, history, incidences, and institutional
+document references from I3's implementation. The migrations
+`1795880000000-CasesIntakeAndIncidences` and
+`1795881000000-CaseIncidenceIntegrity` add storage and prevent an incidence from
+linking to another case's intake. This increment exposes no incorporation,
+assignment, or reassignment write routes.
+
 Automated follow-ups: exercise seed rejection for unsupported environments,
 non-loopback hosts and unmarked databases; run the seed twice and verify
 transactional rollback on a conflicting reference; and exercise migration
