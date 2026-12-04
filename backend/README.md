@@ -202,6 +202,20 @@ Reapplying the migration recreates empty tables; it does not recover data.
 Test rollback only against a disposable database. Do not use it to repair a
 database that contains real or shared data.
 
+### Document persistence (BE-009a)
+
+`1795930000000-DocumentPersistence` creates projects and numbered versions, with
+restricted participant and case references. The internal service creates a
+project and its first version atomically, reads an exact version within its
+project, and writes a changed draft only at its expected edit revision.
+PDF signature and trailer checks bound inputs to 10 MiB but are not full PDF
+parsing or content safety checks. PostgreSQL preserves the original bytes and
+computes SHA-256; the database trigger protects submitted versions and immutable
+registration fields. A populated rollback is refused to protect history.
+
+This service is not exposed over HTTP until document access and required audit
+rules are ratified. It does not send a version for review or trigger dispatch.
+
 Automated follow-ups: exercise seed rejection for unsupported environments,
 non-loopback hosts and unmarked databases; run the seed twice and verify
 transactional rollback on a conflicting reference; and exercise migration

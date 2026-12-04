@@ -16,8 +16,8 @@ export class DocumentProject {
   @PrimaryColumn('uuid', { default: () => 'gen_random_uuid()' })
   id: string;
 
-  @Column('uuid', { name: 'case_id' })
-  caseId: string;
+  @Column({ type: 'uuid', name: 'case_id', update: false })
+  readonly caseId: string;
 
   @ManyToOne(() => CaseRecord, {
     nullable: false,

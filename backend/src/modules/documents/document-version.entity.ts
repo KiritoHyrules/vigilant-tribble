@@ -15,6 +15,7 @@ import { DocumentProject } from './document-project.entity';
 @Check('version_number > 0')
 @Check('octet_length(content) BETWEEN 1 AND 10485760')
 @Check('edit_revision >= 0')
+@Check('submitted_at >= registered_at')
 @Unique('uq_document_version_project_number', ['projectId', 'versionNumber'])
 export class DocumentVersion {
   @PrimaryColumn('uuid', { default: () => 'gen_random_uuid()' })
