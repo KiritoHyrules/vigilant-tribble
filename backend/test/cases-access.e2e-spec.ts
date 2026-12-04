@@ -190,6 +190,21 @@ describe('Case reads with production access policy', () => {
     }
   });
 
+  it('denies reassignment creation even for the current holder without a case-scope grant', async () => {
+    await request(app.getHttpServer())
+      .post(`/api/v1/cases/${caseId}/reassignment-requests`)
+      .set('Cookie', holderCookie)
+      .set('Origin', origin)
+      .set('X-TRASU-CSRF', '1')
+      .send({
+        scope: 'analyst',
+        reason: 'Synthetic request',
+        sourceKind: 'test_fixture',
+        sourceKey: 'holder-denied',
+      })
+      .expect(403);
+  });
+
   it('returns no case data if mandatory audit cannot be persisted', async () => {
     const audit = app.get(AuditService);
     const persist = audit.recordEvent.bind(audit);
