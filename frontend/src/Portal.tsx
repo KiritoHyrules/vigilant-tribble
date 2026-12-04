@@ -3,10 +3,18 @@ import App from "./App"
 import type { Actor } from "./components/AppShell"
 import { AccessView } from "./views/AccessView"
 import { PublicHome } from "./views/PublicHome"
+import { CaseApiWorkspace } from "./views/CaseApiWorkspace"
 import "./portal.css"
 import "./workspace.css"
 
 export default function Portal() {
+  if (new URLSearchParams(window.location.search).get("access") === "real") {
+    return <CaseApiWorkspace />
+  }
+  return <DemoPortal />
+}
+
+function DemoPortal() {
   const [page, setPage] = useState<"public" | "access" | "workspace">("public")
   const [actor, setActor] = useState<Actor>("analyst")
   const [notice, setNotice] = useState("")
