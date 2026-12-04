@@ -3,13 +3,6 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
 export class CaseRelationshipIntegrity1795925000000 implements MigrationInterface {
   async up(tx: QueryRunner): Promise<void> {
     await tx.query(`
-      ALTER TABLE case_intake
-        ADD CONSTRAINT uq_case_intake_id_case UNIQUE (id, case_id);
-      ALTER TABLE case_incidence
-        ADD CONSTRAINT fk_case_incidence_intake_case
-        FOREIGN KEY (intake_id, case_id) REFERENCES case_intake(id, case_id)
-        ON UPDATE RESTRICT ON DELETE RESTRICT;
-
       ALTER TABLE responsibility
         ADD CONSTRAINT uq_responsibility_id_case_scope UNIQUE (id, case_id, scope);
       ALTER TABLE reassignment_request
@@ -58,8 +51,6 @@ export class CaseRelationshipIntegrity1795925000000 implements MigrationInterfac
         DROP CONSTRAINT uq_reassignment_id_expected,
         DROP CONSTRAINT uq_reassignment_id_case_scope;
       ALTER TABLE responsibility DROP CONSTRAINT uq_responsibility_id_case_scope;
-      ALTER TABLE case_incidence DROP CONSTRAINT fk_case_incidence_intake_case;
-      ALTER TABLE case_intake DROP CONSTRAINT uq_case_intake_id_case;
     `);
   }
 }
