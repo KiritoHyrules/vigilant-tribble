@@ -221,3 +221,38 @@ Automated follow-ups: exercise seed rejection for unsupported environments,
 non-loopback hosts and unmarked databases; run the seed twice and verify
 transactional rollback on a conflicting reference; and exercise migration
 apply, revert and reapply from a disposable empty database in CI.
+
+## Operational maintenance (BE-014)
+
+`OperationsModule` exports `OperationsService.open`, `verify`, `close`, and
+`read`. Each operation calls `AccessPolicy` for its exact intervention UUID.
+Mutations write operational history and its audit event in the same transaction.
+
+| Route under `/api/v1/operations/interventions` | Result |
+|---|---|
+| `POST /` with `reason`, `scope`, `observedMode` | `201`, projected intervention and its UUID |
+| `POST /:id/verifications` | `201`, recorded local consistency check |
+| `POST /:id/close` | `200`, closed intervention and limited outcome |
+| `GET /:id` | `200`, exact intervention and ordered verification history |
+
+An authenticated active support participant must be explicitly listed in
+`OPERATIONS_OPERATOR_IDS`; existing interventions are accessible only to their
+opener. Writes require the usual Origin and CSRF headers. No collection listing,
+role-only grant or demo identity is introduced. `status` describes the record;
+`observedMode` is the value declared at opening, not a live global measurement.
+The verify and close requests take no body fields; supplied fields return `400`
+without recording a transition or an audit event for success.
+
+`maintenance_intervention` records who opened or closed a scoped intervention
+and its observed mode; `maintenance_verification` preserves each check and
+its actor. Closing does not set the system to normal. A passing result
+checks only local case/reference consistency and audit consultation links;
+it proves neither full recovery nor unchanged audit content. `partial`
+means limited checks passed during a degraded or maintenance observation,
+not that global operation has recovered. Failed or absent verification
+leaves the result `unverified`. Rollback refuses to drop populated history.
+
+After migrating an isolated PostgreSQL 17 database, run
+`npm run test:e2e -- --runTestsByPath test/operations.e2e-spec.ts test/operations-http.e2e-spec.ts test/audit.e2e-spec.ts`.
+Recovery checks beyond these invariants and UI integration are not provided by
+this increment.

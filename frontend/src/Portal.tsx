@@ -4,11 +4,17 @@ import type { Actor } from "./components/AppShell"
 import { AccessView } from "./views/AccessView"
 import { PublicHome } from "./views/PublicHome"
 import { CaseApiWorkspace } from "./views/CaseApiWorkspace"
+import { OperationsApiWorkspace } from "./views/OperationsApiWorkspace"
+import { EvidenceApiWorkspace } from "./views/EvidenceApiWorkspace"
 import "./portal.css"
 import "./workspace.css"
 
 export default function Portal() {
-  if (new URLSearchParams(window.location.search).get("access") === "real") {
+  const params = new URLSearchParams(window.location.search)
+  if (params.get("access") === "real") {
+    const area = params.get("area")
+    if (area === "operations") return <OperationsApiWorkspace />
+    if (area === "evidence") return <EvidenceApiWorkspace />
     return <CaseApiWorkspace />
   }
   return <DemoPortal />
