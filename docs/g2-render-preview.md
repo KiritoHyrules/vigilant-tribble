@@ -1,4 +1,4 @@
-# Validación preliminar cerrada de G2
+# Validación preliminar abierta de G2
 
 **No es el MVP ni el despliegue definitivo.** Usar la rama
 `feat/g2-render-preview` y el SHA exacto aprobado de esa rama, no `main` ni el
@@ -6,12 +6,14 @@ HEAD completo del PR #31. Reutiliza su Dockerfile, imagen de un solo origen
 y cinco migraciones de la línea base G2. No incluye migraciones de expedientes
 pendientes, documentos ni mantenimiento.
 
-Solo `/health` queda público. La interfaz, archivos estáticos y API requieren
-una credencial de previsualización de nginx, distinta de la cuenta ficticia de
-TRASU. El API queda en loopback y no recibe la autorización Basic. Esta
-contención no resuelve una cuota de login por IP detrás de Render: conserva la
-cuota compartida para el grupo pequeño autorizado; no usarla como despliegue
-abierto. No habilitar auto-deploy.
+La URL raíz sirve directamente el login real de TRASU; ya no hay ventana HTTP
+Basic ni Secret File `g2.htpasswd`. `/health` es la única ruta sin sesión. El
+resto de la API exige sesión, autorización por recurso y CSRF, y el API solo
+escucha en loopback. El límite de intentos de login es por cliente: nginx toma
+la primera IP de `X-Forwarded-For` (Render fija ahí el cliente real), la escribe
+en `X-TRASU-Client-IP` y la firma con `X-TRASU-Proxy-Proof`; sin esa prueba el
+API falla cerrado a un cupo compartido. La demostración simulada queda en
+`?access=demo` y está rotulada como tal. No habilitar auto-deploy.
 
 ## 1. Destino aislado y secretos (después de autorización)
 
@@ -25,18 +27,11 @@ abierto. No habilitar auto-deploy.
    `g2-accounts.json` en UTF-8 sin BOM con el
    [formato del aprovisionador](deployment.md#6-cuentas-ficticias): una cuenta
    `g2-preview-analyst`, rol `analyst`, nombre ficticio y contraseña privada nueva.
-3. En PowerShell, generar un hash SHA-512 crypt para un usuario de acceso
-   preliminar. Usar una contraseña aleatoria de al menos 32 caracteres,
-   distinta de la cuenta de TRASU y del secreto de proxy. Escritura interactiva
-   sin poner la contraseña en argv, historial ni Git:
-
-   Después de preparar `$dockerLocal` como indica el paso 2, ejecutar:
-   `docker @dockerLocal run --pull never --rm -it --network none --entrypoint openssl postgres:17 passwd -6`.
-
-   En el panel de Render, agregar un **Secret File** `g2.htpasswd` con la
-   línea `g2-tester:<hash-completo>` (sin espacios, BOM ni CRLF; una línea por
-   probador; no enviar la contraseña de acceso a Render). El contenedor no
-   arranca si el archivo no está disponible o no pasa la validación.
+3. No se requiere hash ni Secret File de nginx: el acceso público es el login
+   real de TRASU. Mantener el secreto de proxy en
+   `AUTH_LOOPBACK_PROXY_SECRET` y la contraseña ficticia solo en la cuenta
+   aprovisionada. El contenedor ya no valida `g2.htpasswd`; si el Secret File
+   existe en Render, eliminarlo **después** de desplegar este commit (ver §3).
 
 ## 2. Migraciones y fixtures (no ejecutar sin autorización)
 
@@ -140,17 +135,20 @@ try {
    `AUTH_LOOPBACK_PROXY_SECRET` con un secreto base64url de 32 bytes (43
    caracteres), `CORS_ORIGINS` con el origen HTTPS exacto asignado y
    `AUTH_ALLOW_LOCAL_HTTP=false`. Mantener `TRASU_RUN_MIGRATIONS_ON_START=0`;
-   no subir `TRASU_PROVISION`, el JSON de cuentas ni otros permisos. Agregar
-   el Secret File del paso 1. No elegir opciones que disparen un deploy al
+   no subir `TRASU_PROVISION`, el JSON de cuentas ni otros permisos. No se
+   agrega ningún Secret File. No elegir opciones que disparen un deploy al
    guardar si aún no está autorizado.
 3. Con autorización, desplegar manualmente el SHA aprobado. Confirmar en el
-   dashboard el SHA activo y que Auto-Deploy siga desactivado. Sin credencial
-   de acceso, `/health` debe dar `200`, y `/?access=real`, un asset y
-   `/api/v1/cases` deben dar `401`. Con credencial de acceso, abrir
-   `/?access=real`, iniciar sesión como ficticio, comprobar búsqueda/detalle
-   de `G2-PREVIEW-VISIBLE`, ocultación de `G2-PREVIEW-HIDDEN`, y logout. Si
-   una ruta de datos queda abierta, suspender la exposición y no distribuir
-   credenciales. No migrar ni revertir Neon como parte del rollback del servicio.
+   dashboard el SHA activo y que Auto-Deploy siga desactivado. `/health` debe
+   dar `200` sin sesión; `/` debe devolver el login real (`200`) y
+   `/api/v1/cases` debe dar `401` sin cookie. Con la cuenta ficticia: iniciar
+   sesión, buscar, abrir `G2-PREVIEW-VISIBLE`, comprobar que
+   `G2-PREVIEW-HIDDEN` responde `404`, revisar la auditoría y cerrar sesión.
+   `?access=demo` debe seguir mostrando la demostración simulada. Si una ruta de
+   datos queda abierta sin sesión, suspender la exposición. Después de
+   verificar, eliminar el Secret File `g2.htpasswd` en Render y volver a
+   desplegar el mismo SHA; el entrypoint ya no lo exige. No migrar ni revertir
+   Neon como parte del rollback del servicio.
 
 **Disponible:** G2 firmado por sesión y atribución: login, listado/búsqueda,
 detalle autorizado, ocultación y logout, con auditoría de lectura.

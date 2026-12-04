@@ -133,7 +133,7 @@ export function CaseApiWorkspace() {
       <main className="access-page">
         <aside className="access-story"><Brand light /><div><h2>Consulta de expedientes</h2><p>Acceso con una cuenta del servidor.</p></div></aside>
         <section className="access-content" aria-labelledby="case-access-title">
-          <a className="text-button access-back" href="./">Volver al portal</a>
+          <a className="text-button access-back" href="?access=demo">Ver la demostración simulada (datos ficticios)</a>
           <div className="access-form-wrap">
             <h1 id="case-access-title">Accede a tu espacio</h1>
             <p className="access-subtitle">Las cuentas de demostración no funcionan en este acceso.</p>
@@ -157,6 +157,9 @@ export function CaseApiWorkspace() {
     <div className="app-experience">
       <main className="workspace-main" aria-busy={busy}>
         <Button onClick={() => void signOut()} disabled={busy} variant="secondary">Cerrar sesión</Button>
+        <Alert title="Vista real conectada al servidor">
+          Inicio de sesión, búsqueda y detalle de expedientes son reales. Las demás pantallas del prototipo son demostrativas y siguen en <a href="?access=demo">la demostración simulada</a>.
+        </Alert>
         {error && <div role="alert"><Alert title="Consulta no disponible">{error}</Alert></div>}
         {busy && <p role="status">Cargando…</p>}
         {detail ? (

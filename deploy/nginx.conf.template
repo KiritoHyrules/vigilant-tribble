@@ -25,13 +25,20 @@ http {
   gzip_types application/javascript application/json image/svg+xml text/css;
   gzip_min_length 1024;
 
+  # Render sets the first X-Forwarded-For entry to the real client IP. Extract
+  # only that address: the API's per-client login limit rejects comma lists and
+  # would otherwise collapse every visitor into one shared bucket. Without the
+  # header we fall back to the socket peer, and the API fails closed.
+  map $http_x_forwarded_for $trasu_client_ip {
+    default $remote_addr;
+    ~^(?<client>[0-9A-Fa-f:.]+) $client;
+  }
+
   server {
     listen ${TRASU_PUBLIC_PORT};
     server_name _;
     root /app/frontend/dist;
     index index.html;
-    auth_basic "TRASU closed G2 preview";
-    auth_basic_user_file /etc/secrets/g2.htpasswd;
 
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options DENY always;
@@ -42,14 +49,14 @@ http {
     # request overwrites client-supplied forwarding and proof headers, so an
     # external caller cannot impersonate the trusted terminator.
     location = /health {
-      auth_basic off;
       proxy_pass http://127.0.0.1:${TRASU_API_PORT}/health;
       proxy_http_version 1.1;
       proxy_set_header Connection "";
       proxy_set_header Authorization "";
       proxy_set_header Host $host;
       proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-Forwarded-For $remote_addr;
+      proxy_set_header X-Forwarded-For $trasu_client_ip;
+      proxy_set_header X-TRASU-Client-IP $trasu_client_ip;
       proxy_set_header X-TRASU-Proxy-Proof "${AUTH_LOOPBACK_PROXY_SECRET}";
       proxy_connect_timeout 5s;
       proxy_read_timeout 10s;
@@ -68,7 +75,8 @@ http {
       add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
       proxy_set_header Host $host;
       proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-Forwarded-For $remote_addr;
+      proxy_set_header X-Forwarded-For $trasu_client_ip;
+      proxy_set_header X-TRASU-Client-IP $trasu_client_ip;
       proxy_set_header X-TRASU-Proxy-Proof "${AUTH_LOOPBACK_PROXY_SECRET}";
       proxy_connect_timeout 5s;
       proxy_read_timeout 60s;

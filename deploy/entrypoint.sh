@@ -6,11 +6,6 @@ fail() {
   exit 1
 }
 
-[ -f /etc/secrets/g2.htpasswd ] && [ -r /etc/secrets/g2.htpasswd ] ||
-  fail 'The G2 preview requires the g2.htpasswd runtime secret file.'
-grep -Eq '^[A-Za-z0-9._-]+:\$6\$[A-Za-z0-9./]{1,16}\$[A-Za-z0-9./]{86}$' /etc/secrets/g2.htpasswd &&
-  ! grep -Evq '^[A-Za-z0-9._-]+:\$6\$[A-Za-z0-9./]{1,16}\$[A-Za-z0-9./]{86}$' /etc/secrets/g2.htpasswd ||
-  fail 'Invalid G2 preview credential file; expected SHA-512 crypt entries.'
 [ "${TRASU_RUN_MIGRATIONS_ON_START:-0}" = '0' ] ||
   fail 'Automatic migration is prohibited in the G2 preview.'
 [ "${POSTGRES_DB:-}" = 'trasu_g2_validation' ] ||

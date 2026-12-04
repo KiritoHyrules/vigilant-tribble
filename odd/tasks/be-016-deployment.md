@@ -132,6 +132,26 @@ recursos ni se publicaron secretos.
   al arrancar y TLS sin verificar) y `nginx -t` aceptó la configuración
   renderizada. No se usó Neon, Render ni datos reales; contenedores e imagen
   desechable se eliminaron. No se probó el edge de Render ni carga sostenida.
+- L20: Incremento de exposición abierta autorizado. Se retiró la autenticación
+  Basic de nginx y la dependencia del Secret File `g2.htpasswd`; la raíz sirve
+  el login real y la demostración simulada queda en `?access=demo`. Se fusionó
+  el commit `132b0e0` de Delia (PR #41) sin reescribirlo: el límite de login usa
+  `X-TRASU-Client-IP` solo con la prueba `X-TRASU-Proxy-Proof`. Nginx toma la
+  primera IP de `X-Forwarded-For` (Render fija allí el cliente real) y la firma;
+  sin cabecera cae al par de socket y el API falla cerrado. Verificación local
+  contra `trasu_g2_validation` en Neon con la imagen
+  `sha256:9e8a562731c5c06b5e70de6b5d58729fc099912a07ee70626a5edaa76c53ab66`:
+  `/health` 200, `/` 200 con login, `/api/v1/cases` y `/api/v1/auth/session`
+  401 sin cookie; login 204, sesión `analyst`, listado `total=1` solo con
+  `G2-PREVIEW-VISIBLE`, detalle visible 200, oculto 404, logout 204 y 401
+  después; la corrida agregó 4 eventos de auditoría. Con `X-Forwarded-For`
+  distinto por cliente, 12 intentos fallidos dieron 429 y otro cliente obtuvo
+  401 independiente, lo que prueba la clave por cliente. Los siete guards del
+  entrypoint (base, migración al arrancar, TLS, secreto de proxy, longitud,
+  CORS y HTTP local) fallan cerrado y `nginx -t` acepta la configuración.
+  Backend: lint, build, 42 unitarias y 48 e2e en PostgreSQL 17 desechable;
+  frontend: typecheck y build. No se desplegó en Render ni se migró Neon en
+  este incremento.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
