@@ -11,7 +11,7 @@ import type { CurrentActor } from '../../common/security/current-actor';
 import { AuditService } from '../audit/audit.service';
 import { operationsActions } from './operations.codes';
 
-const modes = ['normal', 'degraded', 'maintenance', 'unknown'] as const;
+export const modes = ['normal', 'degraded', 'maintenance', 'unknown'] as const;
 export type OperationalMode = (typeof modes)[number];
 type Outcome = 'no_impact' | 'partial' | 'unverified';
 type Action = (typeof operationsActions)[keyof typeof operationsActions];
