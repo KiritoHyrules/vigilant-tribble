@@ -182,27 +182,40 @@ ledger de migraciones y una consulta de datos representativa, y descartar
 solo el destino desechable. Si falla, conservar el origen y la última copia
 buena y no aprobar el despliegue.
 
-En la misma sesión, con `$db` y `$pg` del paso 2, este bloque es la
-operación a programar una vez autorizada. Crea un archivo nuevo; no purga
-respaldos. Si falla, la carpeta no se considera una copia verificada.
+Desde la raíz del checkout, preparar primero el plan y la definición
+deshabilitada. Ninguno de estos comandos lee secretos, contacta Neon ni
+registra una tarea. Usar el directorio privado que ya contiene `neon.env`.
 
 ```powershell
-$backupRoot = Join-Path $private 'backups'
-$stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + [Guid]::NewGuid().ToString('N')
-$target = (New-Item -ItemType Directory -Path (Join-Path $backupRoot $stamp) -Force).FullName
-$dump = Join-Path $target 'trasu.dump'
-$oldPassword = $env:PGPASSWORD
-try {
-  $env:PGPASSWORD = $db.POSTGRES_PASSWORD
-  docker run --rm @pg --mount "type=bind,src=$target,dst=/backup" --entrypoint pg_dump postgres:17 `
-    --no-password --format=custom --no-owner --no-privileges --file=/backup/trasu.dump
-  if ($LASTEXITCODE) { throw 'Backup failed; preserve prior backups' }
-} finally {
-  $env:PGPASSWORD = $oldPassword
-}
-docker run --rm --mount "type=bind,src=$target,dst=/backup,readonly" --entrypoint pg_restore postgres:17 `
-  --list /backup/trasu.dump | Out-Null
-if ($LASTEXITCODE) { throw 'Archive list check failed; preserve prior backups' }
-(Get-FileHash -LiteralPath $dump -Algorithm SHA256).Hash |
-  Set-Content -LiteralPath (Join-Path $target 'trasu.dump.sha256') -Encoding ASCII
+$private = Join-Path $env:LOCALAPPDATA 'TRASU\private'
+# If using a different restricted directory in step 2, use that same path here.
+& .\deploy\backup-windows.ps1 -PrivateDirectory $private
+$task = & .\deploy\backup-windows-task.ps1 -PrivateDirectory $private
+$task.Settings | Select-Object Enabled, MultipleInstances, ExecutionTimeLimit
 ```
+
+La definición propone domingo a las 19:00 local; se puede cambiar con `-Day`
+y `-At`. Corre como el operador interactivo sin elevación: Windows debe estar
+encendido, con la sesión del operador iniciada y Docker Desktop disponible.
+Ignora ejecuciones duplicadas y tiene un límite de 20 minutos. Un bloqueo de
+archivo también evita solapamientos con un respaldo manual. Usar una copia
+revisada del script en una ruta estable. Mantener la política de ejecución
+del equipo; si no permite scripts locales, resolverlo con el operador.
+
+**Solo después de migrar y recibir autorización operativa:** registrar
+`Register-ScheduledTask -TaskName 'TRASU-Neon-Weekly' -InputObject $task`
+(queda deshabilitada); verificar la definición y habilitarla por separado
+con `Enable-ScheduledTask -TaskName 'TRASU-Neon-Weekly'`. Para un respaldo
+manual previo a migración, ejecutar `.\deploy\backup-windows.ps1
+-PrivateDirectory $private -Kind PreMigration -Execute` en una sola línea.
+El script comprueba que exista el historial de migraciones antes de iniciar
+el dump y exige `verify-full` y channel binding. La conexión no se ha activado
+para respaldos.
+
+**Control semanal:** consultar `Get-ScheduledTaskInfo -TaskName 'TRASU-Neon-Weekly'`
+y comprobar que `LastTaskResult` sea `0` y exista una copia nueva verificada.
+Un resultado distinto de cero, una semana sin copia o una carpeta `.partial`
+exige revisión por I1; no hay reintento automático. El script publica la carpeta
+definitiva solo después de validar el inventario y guardar el SHA-256. No
+borra copias anteriores. Para la retención mensual, excluir de los cuatro
+respaldos semanales las carpetas `.partial` y las copias con hash inválido.

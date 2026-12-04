@@ -21,6 +21,8 @@ recursos ni se publicaron secretos.
 - T4 — S1–S4, inline: configuración definitiva de Virginia y operación sin
   Shell ni jobs pagados, verificada estructuralmente; nube no verificada.
 - T5 — S3/S4, inline: procedimiento PowerShell para el Neon existente, inventario y respaldo local; ejecución en Neon no autorizada.
+- T6 — S3/S4, inline: preparar operación desatendida de respaldo en Windows; ejecución cloud y alta de tarea excluidas. Riesgo 2 (manejo de credenciales y copias).
+- T7 — S1/S2, inline: ejecutar prueba concurrente acotada y documentar el límite de confianza del ingreso de Render.
 
 ## Log
 - L1: La API escucha solo en `127.0.0.1`; el ingreso público queda en nginx, que
@@ -108,6 +110,22 @@ recursos ni se publicaron secretos.
   vinculadas de participante, cuenta, expediente y referencia ficticios;
   coincidieron exactamente y el origen conservó el mismo estado.
   No se repitió la prueba de carga ni se usó Neon para el ensayo.
+- L18: Se prepararon los scripts del operador PowerShell 5.1 para respaldar y
+  construir una definición semanal deshabilitada, sin registrarla. Con
+  Docker simulado: plan no conecta, éxito produce un solo archivo verificado
+  con SHA-256, y el gate sin migraciones, el fallo del dump y el inventario
+  inválido salen con 1 sin publicar otra copia ni imprimir el error crudo.
+  El Programador confirmó la definición deshabilitada y `IgnoreNew`.
+- L19: Carga local de 75 s con tres flujos simultáneos a 0.1 CPU/512 MiB:
+  96 health y 87 frontend con 200, 17 login 401 y 17 limitados 429, p95
+  de health 91 ms, pico 127197184 bytes y sin OOM. El límite no aísla
+  clientes detrás del proxy; no se cambió la frontera de confianza.
+- L20: El verificador reprodujo que el ejemplo del Programador apuntaba a
+  otro directorio privado, y pasó siete rechazos simulados del script.
+  Se añadió `deploy/tests/backup-windows-runbook.ps1`: RED `PathNotFound`
+  en PowerShell 5.1, GREEN al reutilizar el directorio del paso 2. La prueba
+  ejecuta el ejemplo literal con Docker, lectura de secretos y registro de
+  tarea bloqueados. El inventario y SHA-256 no reemplazan la restauración.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.

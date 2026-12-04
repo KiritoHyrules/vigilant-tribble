@@ -300,6 +300,13 @@ restauración a la base desechable conservó las cuatro filas completas y el
 ledger; el checksum del archivo y los datos de origen no cambiaron. No se
 ha respaldado Neon ni activado el calendario operativo.
 
+**Concurrencia local, 75 s:** tres trabajadores enviaron health, frontend
+y login continuamente al mismo contenedor con 0.1 CPU/512 MiB. Los 96 health
+y 87 frontend respondieron `200`, p95 de health de 91 ms. Hubo 17 rechazos
+de login (`401`) y 17 limitaciones (`429`) esperadas. Pico cgroup:
+**127 197 184 bytes (121.3 MiB)**, sin OOM. Es una carga acotada con datos
+ficticios; no acredita cuotas independientes detrás de Render.
+
 ## 10. Gates antes del despliegue público
 
 1. **BE-010 integrado**: la ruta real `/?access=real` debe estar en `main` y G2
