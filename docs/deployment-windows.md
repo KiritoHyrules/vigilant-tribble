@@ -43,6 +43,7 @@ Desde la raíz de un checkout limpio del commit aprobado para validar:
 
 ```powershell
 $private = Join-Path $env:LOCALAPPDATA 'TRASU\private'
+# If you already have a restricted operator directory, set $private to that path instead.
 $dbEnv = Join-Path $private 'neon.env'
 $accounts = Join-Path $private 'accounts.json'
 if (!(Test-Path -LiteralPath $dbEnv -PathType Leaf)) { throw 'Missing private neon.env' }
@@ -63,27 +64,47 @@ if ($db.POSTGRES_HOST -notmatch '^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$' -or
     $db.POSTGRES_PORT -ne '5432' -or $db.POSTGRES_SSL -ne 'verify-full' -or
     $db.NODE_ENV -ne 'production' -or !$db.POSTGRES_PASSWORD -or
     $db.POSTGRES_DB -cne 'trasu' -or !$db.POSTGRES_USER) { throw 'Expected direct Neon production settings' }
-$pg = @('-e', "PGHOST=$($db.POSTGRES_HOST)", '-e', "PGPORT=$($db.POSTGRES_PORT)",
+# The PostgreSQL client image may not contain a CA bundle. Use roots already
+# trusted by the operator's Windows machine, not a certificate from the server.
+$roots = @(Get-ChildItem Cert:\LocalMachine\Root)
+if (!$roots.Count) { throw 'Windows trusted root store is empty' }
+if (!(Test-Path -LiteralPath $private -PathType Container)) { throw 'Missing restricted operator directory' }
+$caFile = Join-Path $private ('windows-trusted-roots-' + [Guid]::NewGuid().ToString('N') + '.pem')
+$pem = foreach ($root in $roots) {
+  '-----BEGIN CERTIFICATE-----'
+  [Convert]::ToBase64String($root.RawData, [Base64FormattingOptions]::InsertLineBreaks)
+  '-----END CERTIFICATE-----'
+}
+[IO.File]::WriteAllLines($caFile, [string[]]$pem, [Text.Encoding]::ASCII)
+$pg = @('--mount', "type=bind,src=$caFile,dst=/run/trasu-roots.pem,readonly",
+        '-e', "PGHOST=$($db.POSTGRES_HOST)", '-e', "PGPORT=$($db.POSTGRES_PORT)",
         '-e', "PGDATABASE=$($db.POSTGRES_DB)", '-e', "PGUSER=$($db.POSTGRES_USER)",
-        '-e', 'PGPASSWORD', '-e', 'PGSSLMODE=verify-full', '-e', 'PGSSLROOTCERT=system',
+        '-e', 'PGPASSWORD', '-e', 'PGSSLMODE=verify-full', '-e', 'PGSSLROOTCERT=/run/trasu-roots.pem',
         '-e', 'PGCONNECT_TIMEOUT=10')
 $oldPassword = $env:PGPASSWORD
+$oldErrorPreference = $ErrorActionPreference
 try {
   $env:PGPASSWORD = $db.POSTGRES_PASSWORD
-  $v = docker run --rm @pg --entrypoint psql postgres:17 -X -w -At -v ON_ERROR_STOP=1 -c 'SHOW server_version_num'
-  if ($LASTEXITCODE -or "$v" -notmatch '^17[0-9]{4}$') { throw 'PostgreSQL 17 over verified TLS not confirmed' }
-  "PostgreSQL 17 confirmed: $v"
-  docker run --rm @pg --entrypoint psql postgres:17 -X -w -v ON_ERROR_STOP=1 -c '\conninfo'
-  if ($LASTEXITCODE) { throw 'Connection confirmation failed' }
+  $sql = "BEGIN READ ONLY; SELECT current_setting('server_version_num'),current_database(),1,current_setting('transaction_read_only'); ROLLBACK;"
+  $ErrorActionPreference = 'Continue'
+  $result = @(docker run --rm @pg --entrypoint psql postgres:17 -X -w -qAt -v ON_ERROR_STOP=1 -c $sql 2>&1)
+  $exitCode = $LASTEXITCODE
+  $ErrorActionPreference = $oldErrorPreference
+  if ($exitCode) { throw 'Connection failed. Check credentials and TLS locally without sharing diagnostics.' }
+  if ($result.Count -ne 1 -or $result[0] -cne '170012|trasu|1|on') { throw 'Expected PostgreSQL 17.12, trasu and a successful read-only transaction' }
+  'PostgreSQL 17.12 / trasu / verify-full: read-only query passed'
 } finally {
+  $ErrorActionPreference = $oldErrorPreference
   $env:PGPASSWORD = $oldPassword
 }
 ```
 
-Confirmar que el nombre de la base y el host mostrado corresponden al destino
-esperado. Si falla la confianza TLS, corregir las CA de confianza del cliente
+Confirmar en el panel que el host del archivo es exactamente el de la
+conexión directa de `production`/`trasu`. Si falla la confianza TLS, corregir las CA de confianza del cliente
 (ver [parámetros libpq 17](https://www.postgresql.org/docs/17/libpq-connect.html)),
 no bajar el modo de verificación. La conexión puede despertar el cómputo de Neon.
+El PEM generado contiene certificados públicos de confianza, no credenciales;
+eliminarlo al cerrar la sesión de operación si no se necesita para el respaldo.
 
 ## 3. Tras autorización: migrar y aprovisionar desde el commit aprobado
 

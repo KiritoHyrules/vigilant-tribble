@@ -89,6 +89,13 @@ recursos ni se publicaron secretos.
   y restauración en otra base desechable conservaron el ledger de cinco
   entradas. No se probó tráfico concurrente sostenido de autenticación,
   el edge de Render ni restauración de datos del proyecto definitivo.
+- L15: En la verificación cloud de solo lectura autorizada, el cliente
+  Docker PostgreSQL 17.12 no tenía un bundle de CA. Al montar las raíces
+  confiables de Windows en modo de solo lectura y mantener `verify-full`,
+  el intento alcanzó autenticación, pero el servidor rechazó las credenciales.
+  No se ejecutó SQL ni se confirmó la versión remotamente en esta sesión.
+  Se actualizó la guía para no depender del bundle de la imagen y para
+  ejecutar la comprobación dentro de una transacción explícita de solo lectura.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
