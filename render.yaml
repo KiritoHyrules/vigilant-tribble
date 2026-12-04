@@ -1,0 +1,47 @@
+# Render blueprint for the TRASU single-origin deployment.
+#
+# Academic validation path (S/0): one Docker web service and a separate
+# Neon Free PostgreSQL 17 database in Northern Virginia. See docs/deployment.md
+# for the trade-offs and deployment gates. Do not apply until authorized.
+#
+# Secrets are never stored in this file: sync:false makes Render prompt for them
+# in the dashboard.
+
+services:
+  - type: web
+    name: vigilant-tribble
+    repo: https://github.com/KiritoHyrules/vigilant-tribble
+    branch: main
+    runtime: docker
+    plan: free
+    region: virginia
+    # Omitting rootDir keeps the service at the repository root.
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: POSTGRES_SSL
+        value: verify-full
+      - key: POSTGRES_HOST
+        sync: false
+      - key: POSTGRES_PORT
+        sync: false
+      - key: POSTGRES_DB
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: AUTH_LOOPBACK_PROXY_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: OPERATIONS_OPERATOR_IDS
+        value: ''
+      - key: AUDIT_READER_IDS
+        value: ''
+      - key: AUTH_ALLOW_LOCAL_HTTP
+        value: 'false'

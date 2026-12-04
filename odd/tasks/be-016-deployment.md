@@ -1,0 +1,136 @@
+# BE-016 — Entorno de validación y despliegue (preparación Render)
+
+Rama `feat/be-016-render` desde `c632adc`. Solo infraestructura y configuración
+de despliegue; no toca módulos funcionales ni migraciones. No se aprovisionaron
+recursos ni se publicaron secretos.
+
+## Specs
+- S1: un solo origen HTTPS sirviendo frontend compilado y API.
+- S2: mantener el modelo de confianza actual (API en loopback, cookie `Secure`,
+  `Origin` exacto + `X-TRASU-CSRF`, prueba de proxy con secreto compartido).
+- S3: PostgreSQL 17 administrado con TLS, migraciones controladas, cuentas
+  ficticias aprovisionadas de forma explícita, health check y respaldo
+  restaurable.
+- S4: costo S/0; no contratar servicios ni publicar secretos.
+
+## Tasks
+- T1 — S1/S2: imagen multietapa y nginx como único proceso público.
+- T2 — S3: TLS de PostgreSQL, migraciones por tarea única, aprovisionamiento de
+  cuentas, respaldo/restauración.
+- T3 — S4: blueprint de Render sin base paga y documentación de gates.
+- T4 — S1–S4, inline: configuración definitiva de Virginia y operación sin
+  Shell ni jobs pagados, verificada estructuralmente; nube no verificada.
+- T5 — S3/S4, inline: procedimiento PowerShell para el Neon existente, inventario y respaldo local; ejecución en Neon no autorizada.
+- T6 — S3/S4, inline: preparar operación desatendida de respaldo en Windows; ejecución cloud y alta de tarea excluidas. Riesgo 2 (manejo de credenciales y copias).
+- T7 — S1/S2, inline: ejecutar prueba concurrente acotada y documentar el límite de confianza del ingreso de Render.
+
+## Log
+- L1: La API escucha solo en `127.0.0.1`; el ingreso público queda en nginx, que
+  reenvía a loopback y reemplaza `X-TRASU-Proxy-Proof`/`X-Forwarded-*` del
+  cliente. No se agregó `trust proxy` global ni se relajó el guard.
+- L2: `POSTGRES_SSL` se validó en `env.validation.ts` y se aplica en
+  `database.options.ts`; `require` cifra sin validar cadena y `verify-full`
+  valida con la CA del sistema o `POSTGRES_SSL_CA`.
+- L3: El entrypoint rechaza `NODE_ENV` distinto de producción, secreto de proxy
+  ausente o mal formado, `CORS_ORIGINS` sin HTTPS, `POSTGRES_SSL=disable` y
+  `AUTH_ALLOW_LOCAL_HTTP=true`.
+- L4: `provision-accounts` exige `NODE_ENV=production` y `TRASU_PROVISION=1`,
+  crea el catálogo canónico de roles, rechaza roles desconocidos y logins
+  existentes, y nunca imprime contraseñas.
+- L5: Verificación local con imagen `trasu-prod:be016`, PostgreSQL 17 desechable
+  con TLS propio, migraciones con `POSTGRES_SSL=require` y cuenta ficticia:
+  `/health` 200 (`healthy`), `/` y ruta SPA 200, `/api/docs` 404, sesión anónima
+  401, origen ajeno 403, sin CSRF 403, contraseña incorrecta 401, login con proof
+  falso 204 (nginx lo reemplaza), cookie `HttpOnly; Secure; SameSite=Lax`,
+  sesión autenticada 200, lista 200, logout 204 y sesión posterior 401.
+- L6: Respaldo verificado con 98 objetos; restauración en base vacía con 16
+  tablas. Los scripts exigen cliente PostgreSQL 17 y confirmación explícita.
+- L7: Backend: `nest build`, lint y 30 pruebas unitarias en verde. El `tsc
+  --noEmit` completo sigue reportando el error preexistente de
+  `test/app.e2e-spec.ts` (TS1272), ajeno a esta rama.
+- L8: “Nombre del servicio: vigilant-tribble.” “Región: Virginia (US East).”
+  “Auto-Deploy: desactivado inicialmente.” El esquema oficial de Render
+  aceptó el Blueprint; la validación es estructural, sin invocar Render.
+  Se eligió Neon Free en Virginia por la persistencia más allá del límite
+  fijo de 30 días de Render Postgres Free. El operador usa la imagen desde
+  su equipo y TLS verificado, no Shell, pre-deploy o jobs de Render.
+- L9: La verificación independiente detectó gates circulares y dos ejemplos
+  de backup/restore que no exigían TLS verificado. Se corrigieron ambos; la
+  repetición focalizada pasó 2/2. G2 ya está acreditado en `8146861`.
+  Falta validar arranque, memoria y tiempos bajo 0.1 CPU/512 MB, TLS
+  de extremo a extremo, limitación de login y la operación real autorizada.
+- L10: Conciliado con `main` (`af7c8e0`) en `01e4791`. El build de ambas
+  aplicaciones pasó en la imagen. Con 0.1 CPU y 512 MiB, el contenedor aplicó
+  las cinco migraciones compiladas con TLS verificado a una base desechable;
+  `/health` dio 200 en 11.2 s, `/?access=real` dio 200 y Docker observó
+  54.97 MiB sin OOM. Es un smoke de arranque, no un pico bajo carga.
+
+- L11: El operador confirmó que ya existe su proyecto Neon Free en N. Virginia.
+  Se añadió `docs/deployment-windows.md` con verificación de PostgreSQL 17 y
+  TLS, inventario, migración, cuentas ficticias y respaldo verificable desde
+  Windows, con variables privadas fuera del repositorio. El parser de
+  PowerShell aceptó los cinco bloques. No se usaron credenciales ni se ejecutó
+  ningún comando contra Neon. Sigue pendiente confirmar la versión allí.
+- L12: Prueba local en la imagen `sha256:e10665cede9e0b2792420c75421f22adca8be4ceca357f76e980f50b6d5969de`
+  con 0.1 CPU/512 MiB. PostgreSQL 17 desechable: cinco migraciones con
+  `verify-full`. Health 200 en 10.7 s, origen ajeno y CSRF ausente 403,
+  12 login inválidos 401 y el siguiente 429 en 25.2 s. Pico cgroup
+  115785728 bytes, muestra posterior 58.27 MiB, sin OOM. La cuota por
+  cliente detrás de Render y las pruebas sostenidas siguen pendientes.
+- L13: El operador confirmó `vigilant-tribble` / `production` / `trasu`
+  (PostgreSQL 17.12); el proyecto previo PostgreSQL 18 queda excluido.
+  Windows PowerShell 5.1.26100.9818: cinco bloques pasan el parser; con
+  Docker simulado, acepta conexión directa PG17, rechaza pooled y PG18, y
+  restaura la variable temporal de contraseña incluso al fallar. Sin acceso
+  a Neon. Se documentaron calendario y retención sin borrado automatizado.
+  No se encontró garantía de origen y sobrescritura de IP en Render Free;
+  no se implementó una identidad de red a partir de cabeceras no confiables.
+- L14: La misma imagen local soportó 78 ciclos health+SPA en 65.8 s; health
+  máximo 370 ms, pico cgroup 116088832 bytes, sin OOM. Las cuatro cabeceras
+  sintéticas no cambiaron el 429 tras agotar la cuota. `pg_dump`, inventario
+  y restauración en otra base desechable conservaron el ledger de cinco
+  entradas. No se probó tráfico concurrente sostenido de autenticación,
+  el edge de Render ni restauración de datos del proyecto definitivo.
+- L15: En la verificación cloud de solo lectura autorizada, el cliente
+  Docker PostgreSQL 17.12 no tenía un bundle de CA. Al montar las raíces
+  confiables de Windows en modo de solo lectura y mantener `verify-full`,
+  el intento alcanzó autenticación, pero el servidor rechazó las credenciales.
+  No se ejecutó SQL ni se confirmó la versión remotamente en esta sesión.
+  Se actualizó la guía para no depender del bundle de la imagen y para
+  ejecutar la comprobación dentro de una transacción explícita de solo lectura.
+- L16: Corregido por el operador el valor privado con parámetros de URL
+  anexados, una única verificación directa pasó con TLS `verify-full` y
+  channel binding requerido. `server_version_num=170012`, base `trasu`,
+  `session_user=current_user=trasu_owner`, `SELECT 1` exitoso y
+  `transaction_read_only=on`; se cerró la transacción con `ROLLBACK`.
+  Ninguna escritura, migración ni cuenta en Neon.
+- L17: Ensayo adicional solo de restauración en PostgreSQL 17 desechable.
+  `pg_dump`, inventario, SHA-256 y `pg_restore --single-transaction` pasaron.
+  Se compararon el ledger de cinco entradas y las cuatro filas completas
+  vinculadas de participante, cuenta, expediente y referencia ficticios;
+  coincidieron exactamente y el origen conservó el mismo estado.
+  No se repitió la prueba de carga ni se usó Neon para el ensayo.
+- L18: Se prepararon los scripts del operador PowerShell 5.1 para respaldar y
+  construir una definición semanal deshabilitada, sin registrarla. Con
+  Docker simulado: plan no conecta, éxito produce un solo archivo verificado
+  con SHA-256, y el gate sin migraciones, el fallo del dump y el inventario
+  inválido salen con 1 sin publicar otra copia ni imprimir el error crudo.
+  El Programador confirmó la definición deshabilitada y `IgnoreNew`.
+- L19: Carga local de 75 s con tres flujos simultáneos a 0.1 CPU/512 MiB:
+  96 health y 87 frontend con 200, 17 login 401 y 17 limitados 429, p95
+  de health 91 ms, pico 127197184 bytes y sin OOM. El límite no aísla
+  clientes detrás del proxy; no se cambió la frontera de confianza.
+- L20: El verificador reprodujo que el ejemplo del Programador apuntaba a
+  otro directorio privado, y pasó siete rechazos simulados del script.
+  Se añadió `deploy/tests/backup-windows-runbook.ps1`: RED `PathNotFound`
+  en PowerShell 5.1, GREEN al reutilizar el directorio del paso 2. La prueba
+  ejecuta el ejemplo literal con Docker, lectura de secretos y registro de
+  tarea bloqueados. El inventario y SHA-256 no reemplazan la restauración.
+
+## Gates antes del despliegue público
+- BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
+- Matriz de autorización ratificada por I2 antes de cuentas operativas.
+- Límite de login resuelto en el edge o con IP de confianza.
+- Respaldos programados y restauración probada en el entorno real.
+- Migraciones de todos los módulos integradas y probadas desde base vacía.
+- Origen definitivo en `CORS_ORIGINS`.
