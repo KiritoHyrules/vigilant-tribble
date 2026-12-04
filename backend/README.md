@@ -59,6 +59,11 @@ Se leen del entorno, luego de `backend/.env` y del `.env` raíz. La aplicación 
 | `PORT` | No | `3000` |
 | `NODE_ENV` | No | `development` (`test`, `production`) |
 | `CORS_ORIGINS` | No | vacío (sin CORS) |
+| `POSTGRES_SSL` | No | `disable` (`require`/`verify-full` obligatorio en la imagen de producción) |
+| `POSTGRES_SSL_CA` | No | vacío; PEM opcional para `verify-full` |
+
+Producción (imagen, ingreso HTTPS de un solo origen, migraciones controladas,
+cuentas ficticias y respaldo): ver `../docs/deployment.md`.
 
 `CORS_ORIGINS` es una lista separada por comas de orígenes HTTP(S) explícitos (por ejemplo `http://localhost:5178,https://app.ejemplo.pe`), sin barra final, ruta, consulta, fragmento, credenciales ni comodines. Un valor inválido impide el arranque.
 
