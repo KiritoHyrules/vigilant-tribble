@@ -64,6 +64,9 @@ if ($db.POSTGRES_HOST -notmatch '^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$' -or
     $db.POSTGRES_PORT -ne '5432' -or $db.POSTGRES_SSL -ne 'verify-full' -or
     $db.NODE_ENV -ne 'production' -or !$db.POSTGRES_PASSWORD -or
     $db.POSTGRES_DB -cne 'trasu' -or !$db.POSTGRES_USER) { throw 'Expected direct Neon production settings' }
+if ($db.POSTGRES_PASSWORD -match '\?(sslmode|channel_binding)=') {
+  throw 'POSTGRES_PASSWORD must not include connection URL parameters'
+}
 # The PostgreSQL client image may not contain a CA bundle. Use roots already
 # trusted by the operator's Windows machine, not a certificate from the server.
 $roots = @(Get-ChildItem Cert:\LocalMachine\Root)
@@ -80,19 +83,21 @@ $pg = @('--mount', "type=bind,src=$caFile,dst=/run/trasu-roots.pem,readonly",
         '-e', "PGHOST=$($db.POSTGRES_HOST)", '-e', "PGPORT=$($db.POSTGRES_PORT)",
         '-e', "PGDATABASE=$($db.POSTGRES_DB)", '-e', "PGUSER=$($db.POSTGRES_USER)",
         '-e', 'PGPASSWORD', '-e', 'PGSSLMODE=verify-full', '-e', 'PGSSLROOTCERT=/run/trasu-roots.pem',
+        '-e', 'PGCHANNELBINDING=require',
         '-e', 'PGCONNECT_TIMEOUT=10')
 $oldPassword = $env:PGPASSWORD
 $oldErrorPreference = $ErrorActionPreference
 try {
   $env:PGPASSWORD = $db.POSTGRES_PASSWORD
-  $sql = "BEGIN READ ONLY; SELECT current_setting('server_version_num'),current_database(),1,current_setting('transaction_read_only'); ROLLBACK;"
+  $sql = "BEGIN READ ONLY; SELECT current_setting('server_version_num'),current_database(),session_user,current_user,1,current_setting('transaction_read_only'); ROLLBACK;"
   $ErrorActionPreference = 'Continue'
   $result = @(docker run --rm @pg --entrypoint psql postgres:17 -X -w -qAt -v ON_ERROR_STOP=1 -c $sql 2>&1)
   $exitCode = $LASTEXITCODE
   $ErrorActionPreference = $oldErrorPreference
   if ($exitCode) { throw 'Connection failed. Check credentials and TLS locally without sharing diagnostics.' }
-  if ($result.Count -ne 1 -or $result[0] -cne '170012|trasu|1|on') { throw 'Expected PostgreSQL 17.12, trasu and a successful read-only transaction' }
-  'PostgreSQL 17.12 / trasu / verify-full: read-only query passed'
+  $expected = "170012|trasu|$($db.POSTGRES_USER)|$($db.POSTGRES_USER)|1|on"
+  if ($result.Count -ne 1 -or $result[0] -cne $expected) { throw 'Expected PostgreSQL 17.12, trasu, configured role and successful read-only transaction' }
+  'PostgreSQL 17.12 / trasu / verify-full: expected role and read-only query confirmed'
 } finally {
   $ErrorActionPreference = $oldErrorPreference
   $env:PGPASSWORD = $oldPassword

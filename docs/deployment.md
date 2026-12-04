@@ -294,8 +294,11 @@ en `X-Forwarded-For`, `X-Real-IP`, `True-Client-IP` y `X-TRASU-Proxy-Proof`
 no cambió el `429`. Esta prueba cubre el proxy local y carga funcional
 acotada, no autenticación concurrente sostenida ni el salto público de Render.
 Un `pg_dump` local se inventarió y se restauró en otra base desechable;
-las cinco entradas del ledger coincidieron. El ensayo con contenido
-representativo del destino y el calendario operativo siguen pendientes.
+las cinco entradas del ledger coincidieron. Un segundo ensayo local añadió
+un participante, una cuenta, un expediente y su referencia ficticios: la
+restauración a la base desechable conservó las cuatro filas completas y el
+ledger; el checksum del archivo y los datos de origen no cambiaron. No se
+ha respaldado Neon ni activado el calendario operativo.
 
 ## 10. Gates antes del despliegue público
 

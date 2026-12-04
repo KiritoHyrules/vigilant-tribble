@@ -96,6 +96,18 @@ recursos ni se publicaron secretos.
   No se ejecutó SQL ni se confirmó la versión remotamente en esta sesión.
   Se actualizó la guía para no depender del bundle de la imagen y para
   ejecutar la comprobación dentro de una transacción explícita de solo lectura.
+- L16: Corregido por el operador el valor privado con parámetros de URL
+  anexados, una única verificación directa pasó con TLS `verify-full` y
+  channel binding requerido. `server_version_num=170012`, base `trasu`,
+  `session_user=current_user=trasu_owner`, `SELECT 1` exitoso y
+  `transaction_read_only=on`; se cerró la transacción con `ROLLBACK`.
+  Ninguna escritura, migración ni cuenta en Neon.
+- L17: Ensayo adicional solo de restauración en PostgreSQL 17 desechable.
+  `pg_dump`, inventario, SHA-256 y `pg_restore --single-transaction` pasaron.
+  Se compararon el ledger de cinco entradas y las cuatro filas completas
+  vinculadas de participante, cuenta, expediente y referencia ficticios;
+  coincidieron exactamente y el origen conservó el mismo estado.
+  No se repitió la prueba de carga ni se usó Neon para el ensayo.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
