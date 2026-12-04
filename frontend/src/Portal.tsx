@@ -4,12 +4,14 @@ import type { Actor } from "./components/AppShell"
 import { AccessView } from "./views/AccessView"
 import { PublicHome } from "./views/PublicHome"
 import { CaseApiWorkspace } from "./views/CaseApiWorkspace"
+import { OperationsApiWorkspace } from "./views/OperationsApiWorkspace"
 import "./portal.css"
 import "./workspace.css"
 
 export default function Portal() {
-  if (new URLSearchParams(window.location.search).get("access") === "real") {
-    return <CaseApiWorkspace />
+  const params = new URLSearchParams(window.location.search)
+  if (params.get("access") === "real") {
+    return params.get("area") === "operations" ? <OperationsApiWorkspace /> : <CaseApiWorkspace />
   }
   return <DemoPortal />
 }
