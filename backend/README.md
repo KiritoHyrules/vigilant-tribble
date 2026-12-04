@@ -221,3 +221,54 @@ Automated follow-ups: exercise seed rejection for unsupported environments,
 non-loopback hosts and unmarked databases; run the seed twice and verify
 transactional rollback on a conflicting reference; and exercise migration
 apply, revert and reapply from a disposable empty database in CI.
+
+### Exchange simulator (BE-012)
+
+The in-process adapter in `src/modules/exchange/` produces synthetic
+confirmation, ambiguous timeout, or sanitized failure. It never calls an
+institutional service. Repeated attempts of the same logical exchange produce
+the same synthetic confirmation reference; that reference is not proof of
+delivery or evidence of durable deduplication.
+
+`EXCHANGE_SIMULATOR_OUTCOME` (`confirmed` by default, `timeout` or `error`)
+fixes the simulated result; any other value prevents startup.
+
+### Exchange ledger (BE-012)
+
+Migration `1795950000000` adds `exchange`, `exchange_attempt`,
+`exchange_treatment` and `exchange_derivation`. Routes under `/api/v1`:
+
+| Route | Action | Effect |
+|---|---|---|
+| `POST /exchanges` | `exchange:register` on the case | `201` new; `200` same key and payload; `409` same key, other payload |
+| `POST /exchanges/:id/attempts` | `exchange:dispatch` | One attempt; no body; no automatic retry |
+| `POST /exchanges/:id/attempts/:attemptId/treatments` | `exchange:treat` | `retry_authorized` or `escalated` for the latest unknown outcome |
+| `GET /exchanges/:id` | `exchange:read` | Exchange, attempts, treatments and derived status; audited read |
+| `POST /exchange-derivations`, `GET /exchange-derivations/:id` | `derivation:register` on the case, `derivation:read` | Special-route referral evidence; nothing is executed |
+
+Decisions taken in BE-012 (the contract delegates them here):
+
+- Key namespace: one global, client-generated key (8–128 of
+  `[A-Za-z0-9_.:-]`) bound forever to the SHA-256 of case, subject kind,
+  subject and target. It is never released or reused.
+- Dispatch writes and commits a `pending` attempt, calls the adapter with no
+  open transaction, then records the outcome in a second transaction. A thrown
+  adapter call is recorded as `timeout` (unknown), never as failure.
+- `error` is a known non-delivery: an authorized actor may dispatch again with
+  the same key. `timeout` blocks dispatch until a `retry_authorized`
+  treatment; `escalated` keeps it blocked. A confirmed exchange is never
+  dispatched again. There is no retry limit beyond these manual gates.
+- PostgreSQL enforces at most one pending and one confirmed attempt per
+  exchange; exchanges, treatments and derivations are append-only, and an
+  attempt is completed once. Reverting the migration fails while history
+  exists.
+
+Not decided here, so closed by default:
+
+- No production policy grants `exchange:*` or `derivation:*` (I2). Every route
+  answers `403` until the grants are ratified.
+- Which document version may leave (BE-009a/BE-009b, I4) is undecided; the
+  production subject check rejects every subject (`422`). There is no
+  provisional foreign key to `document_version`.
+- An attempt left `pending` by a crash between both transactions blocks the
+  exchange; there is no reconciliation job yet.

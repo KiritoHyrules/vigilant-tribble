@@ -6,6 +6,13 @@ import { AuditEvent, type AuditKind, type AuditSnapshot } from './audit.entity';
 
 const resources: Readonly<Record<string, string>> = {
   'case:read': 'case',
+  'exchange:register': 'exchange',
+  'exchange:dispatch': 'exchange',
+  'exchange:outcome': 'exchange',
+  'exchange:treat': 'exchange',
+  'exchange:read': 'exchange',
+  'derivation:register': 'exchange_derivation',
+  'derivation:read': 'exchange_derivation',
   'case:incorporate': 'intake',
   'case:assign': 'case',
   'reassignment:request': 'reassignment_request',
@@ -26,6 +33,7 @@ const emitters = [
   'audit_service',
   'server_ingress',
   'operations_service',
+  'exchange_service',
 ];
 const sources = ['manual_entry', 'test_fixture'];
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
