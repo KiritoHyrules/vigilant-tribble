@@ -53,7 +53,7 @@ test("uses the API for sign-in, search, detail and logout", async ({ page }) => 
     throw new Error(`Unexpected API request: ${request.method()} ${url.pathname}`)
   })
 
-  await page.goto("/?access=real")
+  await page.goto("/")
   await page.getByLabel("Usuario", { exact: true }).fill("synthetic-g2")
   await page.getByLabel("Contraseña", { exact: true }).fill("only-for-this-test")
   await page.getByRole("button", { name: "Iniciar sesión" }).click()

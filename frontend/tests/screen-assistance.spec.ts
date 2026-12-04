@@ -4,7 +4,7 @@ import { screenTours } from "../src/data/screen-tours"
 import { screenHelp } from "../src/data/help-context"
 
 async function enter(page: Page, username = "demo.analista") {
-  await page.goto("/")
+  await page.goto("/?access=demo")
   await page.getByRole("button", { name: "Acceder al sistema", exact: true }).click()
   await page.getByLabel("Usuario de demostración", { exact: true }).fill(username)
   await page.getByLabel("Contraseña de demostración", { exact: true }).fill("trasu-demo")

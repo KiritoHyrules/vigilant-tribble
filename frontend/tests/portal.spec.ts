@@ -12,7 +12,7 @@ const roleCases = [
 ]
 
 async function enter(page: Page, username = "demo.analista") {
-  await page.goto("/")
+  await page.goto("/?access=demo")
   await page.getByRole("button", { name: "Acceder al sistema", exact: true }).click()
   await page.getByLabel("Usuario de demostración", { exact: true }).fill(username)
   await page.getByLabel("Contraseña de demostración", { exact: true }).fill("trasu-demo")
@@ -23,7 +23,7 @@ async function enter(page: Page, username = "demo.analista") {
 test("portada sin datos internos, usable y accesible", async ({ page }, testInfo) => {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
-  await page.goto("/")
+  await page.goto("/?access=demo")
   await expect(page.getByRole("heading", { name: "Tu trabajo, con el contexto que necesitas." })).toBeVisible()
   await expect(page.getByRole("table")).toHaveCount(0)
   await expect(page.getByText("Usuario DEMO-014", { exact: true })).toHaveCount(0)
@@ -40,7 +40,7 @@ test("portada sin datos internos, usable y accesible", async ({ page }, testInfo
 })
 
 test("acceso: errores, mostrar contraseña, datos demo y regreso", async ({ page }, testInfo) => {
-  await page.goto("/")
+  await page.goto("/?access=demo")
   await page.getByRole("button", { name: "Acceder al sistema", exact: true }).click()
   await page.getByRole("button", { name: "Entrar a la demostración", exact: true }).click()
   await expect(page.getByRole("alert")).toContainText("Completa el usuario")

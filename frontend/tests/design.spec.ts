@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 
 async function enter(page: Page) {
-  await page.goto("/")
+  await page.goto("/?access=demo")
   await page.getByRole("button", { name: "Acceder al sistema", exact: true }).click()
   await page.getByLabel("Usuario de demostración", { exact: true }).fill("demo.analista")
   await page.getByLabel("Contraseña de demostración", { exact: true }).fill("trasu-demo")
