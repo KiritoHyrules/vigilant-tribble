@@ -276,6 +276,27 @@ aislamiento entre clientes, carga concurrente sostenida ni TLS del edge.
 No usar `X-Forwarded-For`, `X-Real-IP` ni `Rndr-Id` como clave por cliente sin
 una garantía documentada del proxy de Render y pruebas del límite de confianza.
 
+**Criterio de integración del límite:** confirmar qué cabecera sobrescribe
+Render, qué origen autentica ese salto y si existe una ruta alternativa al
+servicio que no pase por ese salto. Sin las tres garantías, conservar el
+límite global actual como protección del proceso, no como cuota por cliente.
+No usar una cookie renovable, el nombre de login ni una cadena de IP declarada
+por el cliente como sustituto de identidad de red. El ensayo de aceptación
+debe saturar la cuota de un cliente y dejar que otro cliente real inicie sesión,
+además de demostrar que cambiar cabeceras no cambia la cuota asignada. Este
+criterio sigue bloqueando el lanzamiento.
+
+**Ensayo sostenido local, 0.1 CPU / 512 MiB:** 78 ciclos secuenciales de
+`/health` y `/?access=real` en 65.8 s, todos `200`; `/health` tardó como
+máximo 370 ms. Pico cgroup: **116 088 832 bytes (110.7 MiB)**; muestra al
+final 59.73 MiB, sin OOM. Tras agotar la cuota, enviar valores sintéticos
+en `X-Forwarded-For`, `X-Real-IP`, `True-Client-IP` y `X-TRASU-Proxy-Proof`
+no cambió el `429`. Esta prueba cubre el proxy local y carga funcional
+acotada, no autenticación concurrente sostenida ni el salto público de Render.
+Un `pg_dump` local se inventarió y se restauró en otra base desechable;
+las cinco entradas del ledger coincidieron. El ensayo con contenido
+representativo del destino y el calendario operativo siguen pendientes.
+
 ## 10. Gates antes del despliegue público
 
 1. **BE-010 integrado**: la ruta real `/?access=real` debe estar en `main` y G2

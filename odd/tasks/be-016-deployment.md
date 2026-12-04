@@ -75,6 +75,20 @@ recursos ni se publicaron secretos.
   12 login inválidos 401 y el siguiente 429 en 25.2 s. Pico cgroup
   115785728 bytes, muestra posterior 58.27 MiB, sin OOM. La cuota por
   cliente detrás de Render y las pruebas sostenidas siguen pendientes.
+- L13: El operador confirmó `vigilant-tribble` / `production` / `trasu`
+  (PostgreSQL 17.12); el proyecto previo PostgreSQL 18 queda excluido.
+  Windows PowerShell 5.1.26100.9818: cinco bloques pasan el parser; con
+  Docker simulado, acepta conexión directa PG17, rechaza pooled y PG18, y
+  restaura la variable temporal de contraseña incluso al fallar. Sin acceso
+  a Neon. Se documentaron calendario y retención sin borrado automatizado.
+  No se encontró garantía de origen y sobrescritura de IP en Render Free;
+  no se implementó una identidad de red a partir de cabeceras no confiables.
+- L14: La misma imagen local soportó 78 ciclos health+SPA en 65.8 s; health
+  máximo 370 ms, pico cgroup 116088832 bytes, sin OOM. Las cuatro cabeceras
+  sintéticas no cambiaron el 429 tras agotar la cuota. `pg_dump`, inventario
+  y restauración en otra base desechable conservaron el ledger de cinco
+  entradas. No se probó tráfico concurrente sostenido de autenticación,
+  el edge de Render ni restauración de datos del proyecto definitivo.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.

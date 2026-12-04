@@ -1,14 +1,22 @@
 # Verificar Neon y preparar TRASU desde PowerShell
 
 Usar el proyecto **Neon Free existente** en AWS US East 1 y su conexión **directa**.
+En el panel de Neon seleccionar `vigilant-tribble` (ID `mute-cherry-04807290`),
+rama `production`, base `trasu`. El operador confirmó PostgreSQL **17.12**.
+No usar `my-first-project` (PostgreSQL 18). Los comandos de esta guía vuelven
+a comprobar la versión y TLS desde el equipo que vaya a operar la base.
 El destino de despliegue sigue siendo `vigilant-tribble`, Render Free, Virginia,
 Docker, presupuesto S/0. Esta guía no activa un deploy ni concede autorización
 para ejecutar migraciones o crear cuentas.
 
 ## 1. Preparar los archivos privados
 
-Usar una carpeta con acceso restringido al operador, fuera del repositorio y
-del contexto de Docker. Crear `neon.env` en UTF-8 sin BOM. Copiar los valores
+Guardar el archivo en **`%LOCALAPPDATA%\TRASU\private\neon.env`** (por ejemplo,
+`C:\Users\<usuario>\AppData\Local\TRASU\private\neon.env`). Antes de crearlo,
+verificar que solo el operador autorizado tenga acceso a la carpeta. No usar
+una carpeta sincronizada ni el repositorio. Crear `neon.env` en UTF-8 sin BOM
+desde el editor, no desde la línea de comandos con valores literales. Copiar
+los valores
 de la conexión **Direct** del panel de Neon por separado (no pegar la URL
 completa; usar los valores sin codificación URL, comillas ni `export`).
 
@@ -16,7 +24,7 @@ completa; usar los valores sin codificación URL, comillas ni `export`).
 NODE_ENV=production
 POSTGRES_HOST=
 POSTGRES_PORT=5432
-POSTGRES_DB=
+POSTGRES_DB=trasu
 POSTGRES_USER=
 POSTGRES_PASSWORD=
 POSTGRES_SSL=verify-full
@@ -54,7 +62,7 @@ if ($db.POSTGRES_HOST -notmatch '^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$' -or
     $db.POSTGRES_HOST -match '(^|\.)[^.]*-pooler\.' -or
     $db.POSTGRES_PORT -ne '5432' -or $db.POSTGRES_SSL -ne 'verify-full' -or
     $db.NODE_ENV -ne 'production' -or !$db.POSTGRES_PASSWORD -or
-    !$db.POSTGRES_DB -or !$db.POSTGRES_USER) { throw 'Expected direct Neon production settings' }
+    $db.POSTGRES_DB -cne 'trasu' -or !$db.POSTGRES_USER) { throw 'Expected direct Neon production settings' }
 $pg = @('-e', "PGHOST=$($db.POSTGRES_HOST)", '-e', "PGPORT=$($db.POSTGRES_PORT)",
         '-e', "PGDATABASE=$($db.POSTGRES_DB)", '-e', "PGUSER=$($db.POSTGRES_USER)",
         '-e', 'PGPASSWORD', '-e', 'PGSSLMODE=verify-full', '-e', 'PGSSLROOTCERT=system',
@@ -123,8 +131,8 @@ no reintentar automáticamente ni ejecutar un `revert` a ciegas.
 Propuesta para I1: programar una tarea semanal y un respaldo antes de cada
 migración en un equipo operador existente. Ejecutar la tarea con un usuario
 sin privilegios administrativos y con acceso exclusivo a la carpeta privada.
-No configurar una tarea ni ejecutar contra Neon antes de acordar responsable,
-ventana (equipo encendido), destino cifrado y política de retención.
+No activar la tarea ni ejecutar contra Neon antes de que I1 confirme el
+operador, la ventana con el equipo encendido y el destino cifrado.
 
 La tarea debe usar `pg_dump` 17 sobre el endpoint directo y `verify-full`,
 registrar solo salida sanitizada y código de retorno, validar el archivo con
@@ -134,6 +142,19 @@ semanal y conserva la copia anterior si falla una nueva. No enviar dumps a
 GitHub ni usar almacenamiento público. Antes de declarar el mecanismo
 operativo, [restaurar y validar en una base desechable](deployment.md#8-respaldo-y-restauración)
 sin apuntar el procedimiento a Neon ni a la base compartida.
+
+**Calendario y retención propuestos:** tarea semanal en el Programador de
+tareas de Windows, más un respaldo manual antes de cada migración. Conservar
+las cuatro copias semanales verificadas más recientes y la última copia
+pre-migración hasta el siguiente ensayo de restauración. No activar borrado
+automático: en la revisión semanal, el operador verifica los SHA-256 y retira
+solo copias que excedan la política; nunca elimina la última copia buena.
+Registrar la fecha, código de salida, checksum y resultado del último ensayo
+sin publicar rutas privadas ni contenido. En un ensayo mensual y antes de
+un cambio de esquema, restaurar en PostgreSQL 17 desechable, comprobar el
+ledger de migraciones y una consulta de datos representativa, y descartar
+solo el destino desechable. Si falla, conservar el origen y la última copia
+buena y no aprobar el despliegue.
 
 En la misma sesión, con `$db` y `$pg` del paso 2, este bloque es la
 operación a programar una vez autorizada. Crea un archivo nuevo; no purga
