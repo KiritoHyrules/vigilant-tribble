@@ -124,6 +124,21 @@ Open `/?access=real` for server sign-in, case reference search, and read-only
 detail. Existing demo accounts and actions remain separate; they do not provide
 backend access. The browser keeps no password or session token in local storage.
 
+`/?access=real&area=operations` opens maintenance interventions (BE-014):
+open, record bounded local checks, close and read one attributed intervention.
+The declared mode is shown apart from observed checks, and closure is never
+presented as recovery.
+
+`/?access=real&area=evidence` consults one audit event by UUID (RF-023). The
+consultation is itself recorded; missing and out-of-scope events share one
+message, and there is no listing until the visibility matrix is ratified.
+
+`/?access=real&area=exchanges` registers and dispatches simulated exchanges
+and records special-route referrals (BE-012). Resubmitting unchanged data
+reuses its idempotency key; an unknown outcome needs a recorded treatment
+before a retry. Until exchange grants and document-version eligibility are
+ratified, the server answers `403` or `422`.
+
 The browser uses same-origin `/api/v1/`. In development, setting
 `TRASU_DEV_API_PORT` to the local Nest port enables the Vite proxy and binds
 Vite to `127.0.0.1`. The backend's development-only HTTP session policy also

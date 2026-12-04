@@ -10,6 +10,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { IdentityPersistenceModule } from './modules/auth/identity-persistence.module';
 import { CasePersistenceModule } from './modules/cases/case-persistence.module';
 import { CasesModule } from './modules/cases/cases.module';
+import { OperationsModule } from './modules/operations/operations.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { CasesModule } from './modules/cases/cases.module';
     CasePersistenceModule,
     AuditModule,
     CasesModule,
+    OperationsModule,
   ],
   controllers: [HealthController],
 })
