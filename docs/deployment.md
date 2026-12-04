@@ -133,6 +133,9 @@ del servicio web.
 
 La imagen no migra sola. `synchronize` y `migrationsRun` siguen en `false`.
 
+Desde Windows, seguir primero el [procedimiento PowerShell para Neon](deployment-windows.md).
+Separa la comprobación de solo lectura de las operaciones que requieren autorización.
+
 ```sh
 # Una ejecución desde el equipo operador, con la imagen del commit a desplegar.
 # El archivo de variables queda fuera del repositorio y del contexto Docker.

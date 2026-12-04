@@ -20,6 +20,7 @@ recursos ni se publicaron secretos.
 - T3 — S4: blueprint de Render sin base paga y documentación de gates.
 - T4 — S1–S4, inline: configuración definitiva de Virginia y operación sin
   Shell ni jobs pagados, verificada estructuralmente; nube no verificada.
+- T5 — S3/S4, inline: procedimiento PowerShell para el Neon existente, inventario y respaldo local; ejecución en Neon no autorizada.
 
 ## Log
 - L1: La API escucha solo en `127.0.0.1`; el ingreso público queda en nginx, que
@@ -61,6 +62,13 @@ recursos ni se publicaron secretos.
   las cinco migraciones compiladas con TLS verificado a una base desechable;
   `/health` dio 200 en 11.2 s, `/?access=real` dio 200 y Docker observó
   54.97 MiB sin OOM. Es un smoke de arranque, no un pico bajo carga.
+
+- L11: El operador confirmó que ya existe su proyecto Neon Free en N. Virginia.
+  Se añadió `docs/deployment-windows.md` con verificación de PostgreSQL 17 y
+  TLS, inventario, migración, cuentas ficticias y respaldo verificable desde
+  Windows, con variables privadas fuera del repositorio. El parser de
+  PowerShell aceptó los cinco bloques. No se usaron credenciales ni se ejecutó
+  ningún comando contra Neon. Sigue pendiente confirmar la versión allí.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
