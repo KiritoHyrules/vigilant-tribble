@@ -254,6 +254,14 @@ cuenta ficticia aprovisionada y contenedor con `NODE_ENV=production`.
 Pruebas de backend en la rama: 30 unitarias en verde, `nest build` y lint sin
 errores.
 
+**Revalidación tras integrar `main` (`01e4791`):** la imagen multietapa
+compiló el frontend con la entrada de G2 y el backend. En Docker local,
+con `--cpus 0.1 --memory 512m`, aplicó las cinco migraciones compiladas
+contra PostgreSQL 17 desechable con `POSTGRES_SSL=verify-full` y una CA de
+prueba. `/health` alcanzó `200` en 11.2 s y `/?access=real` respondió `200`.
+El muestreo puntual posterior observó **54.97 MiB / 512 MiB**, sin OOM.
+No es una medición de pico ni una prueba de carga, login o TLS del edge de Render.
+
 ## 10. Gates antes del despliegue público
 
 1. **BE-010 integrado**: la ruta real `/?access=real` debe estar en `main` y G2
@@ -264,8 +272,10 @@ errores.
    loopback y todos los clientes comparten el mismo cupo. Antes de abrir al
    público hace falta limitar en el edge o resolver la IP de confianza en el
    backend. Es un riesgo aceptado solo para pruebas cerradas.
-4. **Respaldo y restauración probados** en una base desechable; si se autoriza
-   preparar la base externa, repetir allí la prueba aislada antes del lanzamiento.
+4. **Respaldo periódico operativo y restauración probada.** Programar en un
+   equipo operador sin costo, con responsable, retención y verificación de
+   fallos documentados. Si se autoriza preparar la base externa, repetir el
+   ensayo aislado con el proveedor antes del lanzamiento.
 5. **Origen definitivo** cargado en `CORS_ORIGINS` antes de habilitar el acceso; sin él
    toda escritura devuelve `403`.
 6. **Migraciones integradas** de todos los módulos y probadas desde base vacía.

@@ -56,6 +56,11 @@ recursos ni se publicaron secretos.
   repetición focalizada pasó 2/2. G2 ya está acreditado en `8146861`.
   Falta validar arranque, memoria y tiempos bajo 0.1 CPU/512 MB, TLS
   de extremo a extremo, limitación de login y la operación real autorizada.
+- L10: Conciliado con `main` (`af7c8e0`) en `01e4791`. El build de ambas
+  aplicaciones pasó en la imagen. Con 0.1 CPU y 512 MiB, el contenedor aplicó
+  las cinco migraciones compiladas con TLS verificado a una base desechable;
+  `/health` dio 200 en 11.2 s, `/?access=real` dio 200 y Docker observó
+  54.97 MiB sin OOM. Es un smoke de arranque, no un pico bajo carga.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
