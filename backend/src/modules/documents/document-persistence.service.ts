@@ -3,9 +3,13 @@ import {
   ConflictException,
   Injectable,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
+import {
+  DocumentPdfValidator,
+  validatedPdfSnapshot,
+} from './document-pdf.validation';
 
-interface StoredDocumentVersion {
+export interface StoredDocumentVersion {
   id: string;
   project_id: string;
   version_number: number;
@@ -17,34 +21,27 @@ interface StoredDocumentVersion {
   submitted_at: Date | null;
 }
 
-function validatedPdfSnapshot(input: Buffer): Buffer {
-  if (input.length > 10 * 1024 * 1024) {
-    throw new BadRequestException('Expected a PDF within the 10 MiB limit.');
-  }
-  const bytes = Buffer.from(input);
-  if (
-    !/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/.test(
-      bytes.subarray(0, 12).toString('latin1'),
-    ) ||
-    !/%%EOF[\t\n\f\r ]*$/.test(bytes.subarray(-1024).toString('latin1'))
-  ) {
-    throw new BadRequestException('Expected a PDF within the 10 MiB limit.');
-  }
-  return bytes;
-}
-
 /** Internal persistence only. Do not expose without resource grants and audit. */
 @Injectable()
 export class DocumentPersistenceService {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly validator: DocumentPdfValidator,
+  ) {}
 
   async createInitial(
     caseId: string,
     authorId: string,
     pdf: Buffer,
+    manager?: EntityManager,
   ): Promise<StoredDocumentVersion> {
-    const content = validatedPdfSnapshot(pdf);
-    return this.db.transaction(async (tx) => {
+    if (manager && !manager.queryRunner?.isTransactionActive) {
+      throw new Error(
+        'Initial document registration requires an active transaction.',
+      );
+    }
+    const content = await validatedPdfSnapshot(pdf, this.validator);
+    const insert = async (tx: EntityManager) => {
       const [{ id }]: { id: string }[] = await tx.query(
         'INSERT INTO document_project(case_id) VALUES ($1) RETURNING id',
         [caseId],
@@ -55,16 +52,20 @@ export class DocumentPersistenceService {
         [id, content, authorId],
       );
       return version;
-    });
+    };
+    return manager ? insert(manager) : this.db.transaction(insert);
   }
 
   async readExact(
     projectId: string,
     versionId: string,
+    manager: EntityManager = this.db.manager,
+    caseId?: string,
   ): Promise<StoredDocumentVersion | null> {
-    const [version]: StoredDocumentVersion[] = await this.db.query(
-      'SELECT * FROM document_version WHERE project_id=$1 AND id=$2',
-      [projectId, versionId],
+    const [version]: StoredDocumentVersion[] = await manager.query(
+      `SELECT v.* FROM document_version v JOIN document_project p ON p.id=v.project_id
+       WHERE v.project_id=$1 AND v.id=$2 AND ($3::uuid IS NULL OR p.case_id=$3)`,
+      [projectId, versionId, caseId ?? null],
     );
     return version ?? null;
   }
@@ -74,6 +75,8 @@ export class DocumentPersistenceService {
     versionId: string,
     expectedRevision: number,
     pdf: Buffer,
+    manager: EntityManager = this.db.manager,
+    caseId?: string,
   ): Promise<StoredDocumentVersion> {
     if (
       !Number.isSafeInteger(expectedRevision) ||
@@ -82,15 +85,16 @@ export class DocumentPersistenceService {
     ) {
       throw new BadRequestException('Invalid revision.');
     }
-    const content = validatedPdfSnapshot(pdf);
-    const [version]: StoredDocumentVersion[] = await this.db.query(
+    const content = await validatedPdfSnapshot(pdf, this.validator);
+    const [version]: StoredDocumentVersion[] = await manager.query(
       `WITH edited AS (
          UPDATE document_version SET content=$4,edit_revision=edit_revision+1
          WHERE project_id=$1 AND id=$2 AND edit_revision=$3
-           AND submitted_at IS NULL AND content<>$4
+            AND submitted_at IS NULL AND content<>$4
+           AND ($5::uuid IS NULL OR project_id IN (SELECT id FROM document_project WHERE case_id=$5))
          RETURNING *
        ) SELECT * FROM edited`,
-      [projectId, versionId, expectedRevision, content],
+      [projectId, versionId, expectedRevision, content, caseId ?? null],
     );
     if (!version) throw new ConflictException('Document edit was not applied.');
     return version;

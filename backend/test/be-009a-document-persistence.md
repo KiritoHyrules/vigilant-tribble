@@ -66,10 +66,12 @@ variante HTTP con Supertest requiere una política y un contrato HTTP acordados.
 
 ## Bloqueos y responsables
 
-- **Validación estructural PDF · I4 con I1:** aprobar el parser y su tratamiento
-  de estructuras recuperables (véase [BE-009a en el README](../README.md#document-persistence-be-009a)).
-  Añadir entonces una regresión que rechace un PDF con cabecera y `%%EOF`
-  reconocibles pero sin una estructura válida.
+- **Validación estructural PDF · I4 con I1:** aprobar qpdf y el rechazo de
+  estructuras recuperables. La regresión del archivo con cabecera y `%%EOF`
+  sin estructura comprueba que la negativa del validador impide el alta. Con un
+  binario aprobado, fijar `TRASU_TEST_QPDF_PATH` a su ruta absoluta y ejecutar
+  `npm run test:e2e -- document-persistence` en PostgreSQL aislado para probar
+  el parser real contra esa entrada y los PDFs sintéticos válidos.
 - **P-05 · I2, I3 e I4:** acordar atribución, acceso, visibilidad y errores antes
   de habilitar operaciones protegidas o verificar su contrato HTTP.
 - **P-06 · I5 e I1, con I2 para lecturas:** acordar cuándo se exige evidencia

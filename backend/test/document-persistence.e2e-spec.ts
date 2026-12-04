@@ -1,10 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import source from '../src/database/data-source';
+import { DocumentAccessService } from '../src/modules/documents/document-access.service';
 import { DocumentPersistenceService } from '../src/modules/documents/document-persistence.service';
+import { QpdfDocumentValidator } from '../src/modules/documents/document-pdf.validation';
 
 const maxPdfBytes = 10_485_760;
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest();
+
+// The portable path verifies PostgreSQL independently from the optional parser binary.
+const fixtureValidator = process.env.TRASU_TEST_QPDF_PATH
+  ? new QpdfDocumentValidator(process.env.TRASU_TEST_QPDF_PATH)
+  : { assertStructure: () => Promise.resolve() };
 
 function pdfFixture(label: string, size?: number): Buffer {
   const objects = [
@@ -32,7 +40,7 @@ function pdfFixture(label: string, size?: number): Buffer {
 
 describe('Document persistence schema (PostgreSQL)', () => {
   async function documentFixture() {
-    const service = new DocumentPersistenceService(source);
+    const service = new DocumentPersistenceService(source, fixtureValidator);
     const actor = randomUUID();
     const caseId = randomUUID();
     const otherCaseId = randomUUID();
@@ -52,6 +60,66 @@ describe('Document persistence schema (PostgreSQL)', () => {
   }, 30_000);
   afterAll(async () => {
     if (source.isInitialized) await source.destroy();
+  });
+
+  it('requires structural validation after the PDF envelope checks', async () => {
+    const { actor, caseId } = await documentFixture();
+    const rejectStructure = jest
+      .fn()
+      .mockRejectedValue(
+        new BadRequestException('Fixture: missing cross-reference.'),
+      );
+    const verifier = process.env.TRASU_TEST_QPDF_PATH
+      ? fixtureValidator
+      : { assertStructure: rejectStructure };
+    const service = new DocumentPersistenceService(source, verifier);
+    const fakePdf = Buffer.from('%PDF-1.7\nAn envelope is not a PDF.\n%%EOF\n');
+    await expect(
+      service.createInitial(caseId, actor, fakePdf),
+    ).rejects.toMatchObject({ status: 400 });
+    if (!process.env.TRASU_TEST_QPDF_PATH) {
+      expect(rejectStructure).toHaveBeenCalledWith(fakePdf);
+    }
+    await expect(
+      source.query('SELECT id FROM document_project WHERE case_id=$1', [
+        caseId,
+      ]),
+    ).resolves.toEqual([]);
+  });
+
+  it('blocks denied reads and rolls back the initial registration if the evidence write fails', async () => {
+    const { service, actor, caseId, otherCaseId } = await documentFixture();
+    const authority = { id: actor, roles: [] };
+    const recordSuccess = jest
+      .fn()
+      .mockRejectedValue(new Error('Fixture audit failure'));
+    const access = new DocumentAccessService(source, service, {
+      authorize: (_actor, request) =>
+        request.caseId === caseId
+          ? Promise.resolve()
+          : Promise.reject(new NotFoundException()),
+      recordSuccess,
+    });
+    const version = await service.createInitial(
+      caseId,
+      actor,
+      pdfFixture('fixture'),
+    );
+    await expect(
+      access.read(authority, otherCaseId, version.project_id, version.id),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(recordSuccess).not.toHaveBeenCalled();
+    await expect(
+      access.read(authority, caseId, version.project_id, version.id),
+    ).rejects.toMatchObject({ status: 503 });
+    await expect(
+      access.create(authority, caseId, pdfFixture('not committed')),
+    ).rejects.toMatchObject({ status: 503 });
+    await expect(
+      source.query('SELECT id FROM document_project WHERE case_id=$1', [
+        caseId,
+      ]),
+    ).resolves.toEqual([{ id: version.project_id }]);
   });
 
   it('preserves the case associated with a submitted version', async () => {
@@ -111,7 +179,7 @@ describe('Document persistence schema (PostgreSQL)', () => {
   });
 
   it('registers the project and first version atomically and retrieves only the exact version', async () => {
-    const service = new DocumentPersistenceService(source);
+    const service = new DocumentPersistenceService(source, fixtureValidator);
     const actor = randomUUID();
     const caseId = randomUUID();
     const pdf = pdfFixture('synthetic specimen');
@@ -300,7 +368,7 @@ describe('Document persistence schema (PostgreSQL)', () => {
       [version],
     );
     await expect(edit(1)).resolves.toEqual([]);
-    const service = new DocumentPersistenceService(source);
+    const service = new DocumentPersistenceService(source, fixtureValidator);
     const submitted = await service.readExact(project, version);
     expect(submitted?.submitted_at).toBeInstanceOf(Date);
     expect(submitted).toMatchObject({
