@@ -6,6 +6,7 @@ import { PublicHome } from "./views/PublicHome"
 import { CaseApiWorkspace } from "./views/CaseApiWorkspace"
 import { OperationsApiWorkspace } from "./views/OperationsApiWorkspace"
 import { EvidenceApiWorkspace } from "./views/EvidenceApiWorkspace"
+import { ExchangeApiWorkspace } from "./views/ExchangeApiWorkspace"
 import "./portal.css"
 import "./workspace.css"
 
@@ -15,6 +16,7 @@ export default function Portal() {
     const area = params.get("area")
     if (area === "operations") return <OperationsApiWorkspace />
     if (area === "evidence") return <EvidenceApiWorkspace />
+    if (area === "exchanges") return <ExchangeApiWorkspace />
     return <CaseApiWorkspace />
   }
   return <DemoPortal />
