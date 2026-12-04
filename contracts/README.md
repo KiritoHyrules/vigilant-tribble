@@ -1,5 +1,6 @@
 # Contratos API
 
+- [Expedientes y asignaciones (BE-003)](cases-assignments-v1.md): contrato de incorporación, consulta autorizada, incidencias y reasignaciones para BE-007b y BE-011.
 - [Ciclo documental (BE-004)](documentary-cycle-v1.md): contrato funcional candidato a revisión; no es OpenAPI ejecutable.
 - [Auditoría, intercambios y mantenimiento (BE-005)](audit-exchange-operations-v1.md): contrato para revisión cruzada; no es OpenAPI ejecutable.
 
