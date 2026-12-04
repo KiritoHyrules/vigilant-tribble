@@ -6,6 +6,18 @@ fail() {
   exit 1
 }
 
+[ -f /etc/secrets/g2.htpasswd ] && [ -r /etc/secrets/g2.htpasswd ] ||
+  fail 'The G2 preview requires the g2.htpasswd runtime secret file.'
+grep -Eq '^[A-Za-z0-9._-]+:\$6\$[A-Za-z0-9./]{1,16}\$[A-Za-z0-9./]{86}$' /etc/secrets/g2.htpasswd &&
+  ! grep -Evq '^[A-Za-z0-9._-]+:\$6\$[A-Za-z0-9./]{1,16}\$[A-Za-z0-9./]{86}$' /etc/secrets/g2.htpasswd ||
+  fail 'Invalid G2 preview credential file; expected SHA-512 crypt entries.'
+[ "${TRASU_RUN_MIGRATIONS_ON_START:-0}" = '0' ] ||
+  fail 'Automatic migration is prohibited in the G2 preview.'
+[ "${POSTGRES_DB:-}" = 'trasu_g2_validation' ] ||
+  fail 'The G2 preview requires its isolated database.'
+[ "${POSTGRES_SSL:-}" = 'verify-full' ] ||
+  fail 'The G2 preview requires verified database TLS.'
+
 [ "${NODE_ENV:-}" = 'production' ] || fail 'NODE_ENV must be production.'
 
 for required in POSTGRES_HOST POSTGRES_PORT POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD; do
@@ -53,11 +65,6 @@ mkdir -p /tmp/nginx/client_body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/u
 umask 077
 envsubst '${TRASU_PUBLIC_PORT} ${TRASU_API_PORT} ${AUTH_LOOPBACK_PROXY_SECRET}' \
   < /app/deploy/nginx.conf.template > /tmp/nginx/nginx.conf
-
-if [ "${TRASU_RUN_MIGRATIONS_ON_START:-0}" = '1' ]; then
-  printf 'Applying pending migrations before startup.\n' >&2
-  /app/deploy/migrate.sh
-fi
 
 node /app/backend/dist/main.js &
 api_pid=$!

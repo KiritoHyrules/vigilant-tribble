@@ -21,6 +21,7 @@ recursos ni se publicaron secretos.
 - T4 — S1–S4, inline: configuración definitiva de Virginia y operación sin
   Shell ni jobs pagados, verificada estructuralmente; nube no verificada.
 - T5 — S3/S4, inline: procedimiento PowerShell para el Neon existente, inventario y respaldo local; ejecución en Neon no autorizada.
+- T6 — S1–S4, inline: vista previa G2 cerrada en `feat/g2-render-preview`, cinco migraciones, identidad y expedientes ficticios en base independiente. Riesgo 2 (exposición y acceso).
 
 ## Log
 - L1: La API escucha solo en `127.0.0.1`; el ingreso público queda en nginx, que
@@ -108,6 +109,29 @@ recursos ni se publicaron secretos.
   vinculadas de participante, cuenta, expediente y referencia ficticios;
   coincidieron exactamente y el origen conservó el mismo estado.
   No se repitió la prueba de carga ni se usó Neon para el ensayo.
+
+- L18: “Prepara el camino mínimo seguro para este despliegue incremental:” y
+  “No ejecutes migraciones cloud ni publiques el servicio sin mi autorización.”
+  La vista previa parte de `6eeefff` más `main` (`e582c8c`, solo contrato y Kanban).
+  No se incorpora la rama activa de expedientes ni el ciclo documental.
+  El contenedor falla cerrado si falta el secret file de nginx, si el destino
+  no es `trasu_g2_validation`, si TLS no es `verify-full` o si se pidió
+  migrar al arrancar. `/health` es la única excepción de acceso.
+- L19: Verificación local de la vista previa cerrada con la imagen
+  `sha256:5d82cdda8d53` construida desde este árbol y PostgreSQL 17.12
+  desechable con TLS `verify-full` y CA propia. Las cinco migraciones se
+  aplicaron desde una base vacía, se aprovisionó `g2-preview-analyst` y el SQL
+  ficticio creó los dos expedientes. Sin credencial de nginx, `/health` dio 200
+  y `/`, un asset y `/api/v1/cases` dieron 401; con la credencial correcta `/`
+  dio 200, un asset inexistente 404 y la API sin sesión 401; una contraseña
+  incorrecta dio 401. El login devolvió 204 con cookie `HttpOnly; Secure;
+  SameSite=Lax`, la sesión `analyst` 200, el listado `total=1` solo con
+  `G2-PREVIEW-VISIBLE`, su detalle 200, el expediente oculto 404, sin sesión
+  401 y el logout 204 seguido de 401. El entrypoint falló cerrado en los cinco
+  casos negativos (archivo ausente, archivo inválido, base distinta, migración
+  al arrancar y TLS sin verificar) y `nginx -t` aceptó la configuración
+  renderizada. No se usó Neon, Render ni datos reales; contenedores e imagen
+  desechable se eliminaron. No se probó el edge de Render ni carga sostenida.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
