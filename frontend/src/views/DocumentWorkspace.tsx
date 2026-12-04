@@ -29,19 +29,12 @@ import {
   SearchField,
   SelectField,
 } from "../components/system"
+import {
+  DocumentVersionApiPanel,
+  type DocumentVersionApiProps,
+} from "./DocumentVersionApiPanel"
 
-export function DocumentWorkspace({
-  actor,
-  record,
-  documents,
-  reviews,
-  activeVersionId,
-  notice,
-  onBack,
-  onSelectVersion,
-  onSubmitReview,
-  onSubsanate,
-}: {
+type DemoDocumentWorkspaceProps = {
   actor: Actor
   record: Expedient
   documents: ExpedientDocument[]
@@ -55,7 +48,30 @@ export function DocumentWorkspace({
     version: DocumentVersion,
   ) => void
   onSubsanate: (document: ExpedientDocument, version: DocumentVersion) => void
-}) {
+}
+
+export function DocumentWorkspace(
+  props: DemoDocumentWorkspaceProps | DocumentVersionApiProps,
+) {
+  if ("apiSelection" in props) {
+    const { caseId, projectId, versionId } = props.apiSelection
+    return <DocumentVersionApiPanel key={`${caseId}/${projectId}/${versionId}`} {...props} />
+  }
+  return <DemoDocumentWorkspace {...props} />
+}
+
+function DemoDocumentWorkspace({
+  actor,
+  record,
+  documents,
+  reviews,
+  activeVersionId,
+  notice,
+  onBack,
+  onSelectVersion,
+  onSubmitReview,
+  onSubsanate,
+}: DemoDocumentWorkspaceProps) {
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState("all")
   const [loading, setLoading] = useState(false)
@@ -78,9 +94,9 @@ export function DocumentWorkspace({
       (status === "all" || version.status === status)
     )
   })
-  const active =
-    versions.find(({ version }) => version.id === activeVersionId) ??
-    versions.at(-1)
+  const active = activeVersionId === null
+    ? versions.at(-1)
+    : versions.find(({ version }) => version.id === activeVersionId)
   const activeReview = reviews.find(
     (review) =>
       review.documentId === active?.document.id &&
