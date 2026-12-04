@@ -240,6 +240,8 @@ An authenticated active support participant must be explicitly listed in
 opener. Writes require the usual Origin and CSRF headers. No collection listing,
 role-only grant or demo identity is introduced. `status` describes the record;
 `observedMode` is the value declared at opening, not a live global measurement.
+The verify and close requests take no body fields; supplied fields return `400`
+without recording a transition or an audit event for success.
 
 `maintenance_intervention` records who opened or closed a scoped intervention
 and its observed mode; `maintenance_verification` preserves each check and

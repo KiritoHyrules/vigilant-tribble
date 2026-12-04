@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -60,6 +61,20 @@ function verificationView(
   };
 }
 
+function requireNoFields(body: unknown): void {
+  if (
+    body !== undefined &&
+    (body === null ||
+      typeof body !== 'object' ||
+      Array.isArray(body) ||
+      Object.keys(body).length > 0)
+  ) {
+    throw new BadRequestException(
+      'This transition does not accept body fields.',
+    );
+  }
+}
+
 @ApiTags('operations')
 @Controller('operations/interventions')
 export class OperationsController {
@@ -80,7 +95,9 @@ export class OperationsController {
   async verify(
     @Actor() actor: CurrentActor,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
   ) {
+    requireNoFields(body);
     return verificationView(
       await this.operations.verify(actor, randomUUID(), id),
     );
@@ -95,7 +112,9 @@ export class OperationsController {
   async close(
     @Actor() actor: CurrentActor,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
   ) {
+    requireNoFields(body);
     return interventionView(
       await this.operations.close(actor, randomUUID(), id),
     );

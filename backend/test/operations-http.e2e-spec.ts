@@ -139,4 +139,28 @@ describe('BE-014 maintenance HTTP with the production policy', () => {
     );
     expect(ids).toEqual([{ closed_at: null }]);
   });
+
+  it('rejects fields on bodyless transitions without changing state or audit', async () => {
+    const created = await post(path, owner, input).expect(201);
+    const { id } = created.body as { id: string };
+    const snapshot = async (): Promise<unknown> => {
+      const rows: unknown[] = await db.query(
+        `SELECT to_jsonb(i) AS intervention,
+          (SELECT jsonb_agg(to_jsonb(v) ORDER BY v.id)
+           FROM maintenance_verification v WHERE v.intervention_id = i.id) AS checks,
+          (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)
+           FROM audit_event a WHERE a.resource_id = i.id) AS audit
+         FROM maintenance_intervention i WHERE i.id = $1`,
+        [id],
+      );
+      return rows;
+    };
+    const before = await snapshot();
+    for (const action of ['verifications', 'close']) {
+      await post(`${path}/${id}/${action}`, owner, {
+        observedMode: 'normal',
+      }).expect(400);
+      expect(await snapshot()).toEqual(before);
+    }
+  });
 });
