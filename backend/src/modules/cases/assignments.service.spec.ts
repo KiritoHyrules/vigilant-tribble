@@ -116,7 +116,9 @@ describe('AssignmentsService (unit)', () => {
     const nonHolderQuery: QueryMock = jest
       .fn<Promise<unknown>, [string, unknown[]?]>()
       .mockResolvedValueOnce([{ id: caseId }])
-      .mockResolvedValueOnce([{ id: respId, holder_id: analystB.id }]);
+      .mockResolvedValueOnce([
+        { id: respId, holder_id: analystB.id, is_effective: true },
+      ]);
     const nonHolderTx = { query: nonHolderQuery } as unknown as EntityManager;
     const db1 = {
       transaction: jest.fn((cb: (em: EntityManager) => Promise<unknown>) =>
@@ -141,7 +143,9 @@ describe('AssignmentsService (unit)', () => {
     const dupQuery: QueryMock = jest
       .fn<Promise<unknown>, [string, unknown[]?]>()
       .mockResolvedValueOnce([{ id: caseId }])
-      .mockResolvedValueOnce([{ id: respId, holder_id: analystA.id }])
+      .mockResolvedValueOnce([
+        { id: respId, holder_id: analystA.id, is_effective: true },
+      ])
       .mockResolvedValueOnce([{ id: randomUUID() }]);
     const dupTx = { query: dupQuery } as unknown as EntityManager;
     const db2 = {
@@ -353,5 +357,80 @@ describe('AssignmentsService (unit)', () => {
       sourceKey: 'k1',
     });
     expect((await validate(supersededMissingReason)).length).toBeGreaterThan(0);
+  });
+
+  it('rejects reassignment requests for future-scheduled responsibilities and applies effective scope on reads', async () => {
+    const caseId = randomUUID();
+    const futureTxQuery: QueryMock = jest
+      .fn<Promise<unknown>, [string, unknown[]?]>()
+      .mockResolvedValueOnce([{ id: caseId }])
+      .mockResolvedValueOnce([
+        { id: randomUUID(), holder_id: analystA.id, is_effective: false },
+      ]);
+    const futureDb = {
+      transaction: jest.fn((cb: (em: EntityManager) => Promise<unknown>) =>
+        cb({ query: futureTxQuery } as unknown as EntityManager),
+      ),
+    } as unknown as DataSource;
+
+    const service = new AssignmentsService(
+      futureDb,
+      allowAllPolicy(),
+      {} as AuditService,
+    );
+    await expect(
+      service.requestReassignment(analystA, caseId, {
+        scope: 'analyst',
+        reason: 'Solicitud antes de vigencia',
+        sourceKind: 'test_fixture',
+        sourceKey: 'u-future',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const readQuery: QueryMock = jest
+      .fn<Promise<unknown>, [string, unknown[]?]>()
+      .mockResolvedValueOnce([{ total: '0' }])
+      .mockResolvedValueOnce([]);
+    const readService = new AssignmentsService(
+      { query: readQuery } as unknown as DataSource,
+      allowAllPolicy(),
+      {} as AuditService,
+    );
+    await expect(readService.listRequests(analystA, {})).resolves.toEqual({
+      data: [],
+      total: 0,
+      page: 1,
+      limit: 20,
+    });
+    expect(readQuery.mock.calls[0]?.[0]).toContain(
+      'r.ended_at IS NULL AND r.started_at <= clock_timestamp()',
+    );
+  });
+
+  it('rejects initial assignment when target participant lacks active role', async () => {
+    const caseId = randomUUID();
+    const txQuery: QueryMock = jest
+      .fn<Promise<unknown>, [string, unknown[]?]>()
+      .mockResolvedValueOnce([{ id: caseId }])
+      .mockResolvedValueOnce([]);
+    const db = {
+      transaction: jest.fn((cb: (em: EntityManager) => Promise<unknown>) =>
+        cb({ query: txQuery } as unknown as EntityManager),
+      ),
+    } as unknown as DataSource;
+
+    const service = new AssignmentsService(
+      db,
+      allowAllPolicy(),
+      {} as AuditService,
+    );
+    await expect(
+      service.assignInitial(supervisor, caseId, {
+        holderId: analystA.id,
+        scope: 'analyst',
+        sourceKind: 'test_fixture',
+        sourceKey: 'u-inactive-target',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

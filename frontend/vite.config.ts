@@ -8,9 +8,13 @@ import siteConfiguration from './.figma/make/site.json'
 
 
 // Vite config — https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command, isPreview }) => {
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === 'development'
+  const apiPort = command === 'serve' && !isPreview ? process.env.TRASU_DEV_API_PORT : undefined
+  if (apiPort !== undefined && (!/^[0-9]{1,5}$/.test(apiPort) || Number(apiPort) < 1 || Number(apiPort) > 65535)) {
+    throw new Error('TRASU_DEV_API_PORT must be a valid local TCP port.')
+  }
 
   return {
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : '/',
@@ -19,6 +23,14 @@ export default defineConfig(({ mode }) => {
       minify: !emitSourcemaps,
     },
     plugins: [
+      ...(apiPort ? [{
+        name: 'trasu-local-case-api-only',
+        configResolved(config) {
+          if (config.server.host !== '127.0.0.1' || config.server.middlewareMode) {
+            throw new Error('The case API proxy requires a standalone loopback Vite server on 127.0.0.1.')
+          }
+        },
+      } satisfies Plugin] : []),
 react(),
       tailwindcss(),
       figmaSiteConfiguration(siteConfiguration),
@@ -33,7 +45,8 @@ react(),
       },
     },
     server: {
-      host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
+      host: apiPort ? '127.0.0.1' : process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
+      proxy: apiPort ? { '/api/v1/': `http://127.0.0.1:${apiPort}` } : undefined,
       port: parseInt(process.env.PORT || '8443'),
       strictPort: true,
       watch: {
@@ -43,6 +56,7 @@ react(),
       },
     },
     preview: {
+      proxy: {},
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
     },

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -235,6 +236,7 @@ describe('CasesService (unit)', () => {
   it('filters listCases by effective holder scope before counting and pagination for every actor', async () => {
     const txQuery: QueryMock = jest
       .fn<Promise<unknown>, [string, unknown[]?]>()
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ total: '0' }])
       .mockResolvedValueOnce([]);
     const tx = { query: txQuery } as unknown as EntityManager;
@@ -251,12 +253,18 @@ describe('CasesService (unit)', () => {
 
     const res = await service.listCases(actor, { reference: 'EXP-SECRET' });
     expect(res).toEqual({ data: [], total: 0, page: 1, limit: 20 });
-    expect(txQuery.mock.calls[0]?.[0]).toContain('r.ended_at IS NULL');
-    expect(txQuery.mock.calls[0]?.[1]).toContain(actor.id);
+    expect(txQuery.mock.calls[0]?.[0]).toContain('REPEATABLE READ');
+    expect(txQuery.mock.calls[1]?.[0]).toContain('r.ended_at IS NULL');
+    expect(txQuery.mock.calls[1]?.[0]).toContain('transaction_timestamp()');
+    expect(txQuery.mock.calls[1]?.[1]).toContain(actor.id);
 
-    txQuery.mockResolvedValueOnce([{ total: '0' }]).mockResolvedValueOnce([]);
+    txQuery
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ total: '0' }])
+      .mockResolvedValueOnce([]);
     await service.listCases(supervisor, { reference: 'EXP-SECRET' });
-    expect(txQuery.mock.calls[2]?.[1]).toEqual([supervisor.id, 'EXP-SECRET']);
+    expect(txQuery.mock.calls[3]?.[0]).toContain('REPEATABLE READ');
+    expect(txQuery.mock.calls[4]?.[1]).toEqual([supervisor.id, 'EXP-SECRET']);
   });
 
   it('returns indistinguishable 404 for out-of-scope or missing case detail and fails closed with 503 on audit failure', async () => {
@@ -311,5 +319,60 @@ describe('CasesService (unit)', () => {
       sourceKey: 'k1',
     });
     expect((await validate(blankRef)).length).toBeGreaterThan(0);
+  });
+
+  it('rejects spaceCode over 80 UTF-8 bytes and propagates 503 if audit persistence fails on incorporation', async () => {
+    const transaction = jest.fn();
+    const service = new CasesService(
+      { transaction } as unknown as DataSource,
+      allowAllPolicy(),
+      {} as AuditService,
+    );
+
+    await expect(
+      service.incorporateCase(actor, {
+        spaceCode: 'é'.repeat(41),
+        originalReference: 'EXP-UTF8-SPACE',
+        sourceKind: 'test_fixture',
+        sourceKey: 'unit-utf8',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(transaction).not.toHaveBeenCalled();
+
+    const pgNow = '2026-11-27T18:03:00.000001Z';
+    const txQuery: QueryMock = jest
+      .fn<Promise<unknown>, [string, unknown[]?]>()
+      .mockResolvedValueOnce([{ code: 'trasu_demo' }])
+      .mockResolvedValueOnce([{ iso: pgNow, strictly_after: true }])
+      .mockResolvedValueOnce([{ id: randomUUID() }])
+      .mockResolvedValueOnce([{ id: randomUUID() }])
+      .mockResolvedValueOnce([{ id: randomUUID() }])
+      .mockResolvedValueOnce([{ id: randomUUID() }]);
+
+    const tx = { query: txQuery } as unknown as EntityManager;
+    const db = {
+      transaction: jest.fn((cb: (em: EntityManager) => Promise<unknown>) =>
+        cb(tx),
+      ),
+    } as unknown as DataSource;
+    const failingAudit = {
+      recordEvent: jest
+        .fn()
+        .mockRejectedValue(new ServiceUnavailableException()),
+    } as unknown as AuditService;
+
+    const auditFailService = new CasesService(
+      db,
+      allowAllPolicy(),
+      failingAudit,
+    );
+    await expect(
+      auditFailService.incorporateCase(actor, {
+        spaceCode: 'trasu_demo',
+        originalReference: 'EXP-AUDIT-FAIL',
+        sourceKind: 'test_fixture',
+        sourceKey: 'unit-audit-fail',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
