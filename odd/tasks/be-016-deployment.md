@@ -18,6 +18,8 @@ recursos ni se publicaron secretos.
 - T2 — S3: TLS de PostgreSQL, migraciones por tarea única, aprovisionamiento de
   cuentas, respaldo/restauración.
 - T3 — S4: blueprint de Render sin base paga y documentación de gates.
+- T4 — S1–S4, inline: configuración definitiva de Virginia y operación sin
+  Shell ni jobs pagados, verificada estructuralmente; nube no verificada.
 
 ## Log
 - L1: La API escucha solo en `127.0.0.1`; el ingreso público queda en nginx, que
@@ -43,9 +45,20 @@ recursos ni se publicaron secretos.
 - L7: Backend: `nest build`, lint y 30 pruebas unitarias en verde. El `tsc
   --noEmit` completo sigue reportando el error preexistente de
   `test/app.e2e-spec.ts` (TS1272), ajeno a esta rama.
+- L8: “Nombre del servicio: vigilant-tribble.” “Región: Virginia (US East).”
+  “Auto-Deploy: desactivado inicialmente.” El esquema oficial de Render
+  aceptó el Blueprint; la validación es estructural, sin invocar Render.
+  Se eligió Neon Free en Virginia por la persistencia más allá del límite
+  fijo de 30 días de Render Postgres Free. El operador usa la imagen desde
+  su equipo y TLS verificado, no Shell, pre-deploy o jobs de Render.
+- L9: La verificación independiente detectó gates circulares y dos ejemplos
+  de backup/restore que no exigían TLS verificado. Se corrigieron ambos; la
+  repetición focalizada pasó 2/2. G2 ya está acreditado en `8146861`.
+  Falta validar arranque, memoria y tiempos bajo 0.1 CPU/512 MB, TLS
+  de extremo a extremo, limitación de login y la operación real autorizada.
 
 ## Gates antes del despliegue público
-- BE-010 integrado y G2 acreditado sobre ese commit.
+- BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
 - Matriz de autorización ratificada por I2 antes de cuentas operativas.
 - Límite de login resuelto en el edge o con IP de confianza.
 - Respaldos programados y restauración probada en el entorno real.

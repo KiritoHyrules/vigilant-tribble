@@ -87,43 +87,67 @@ y `backend/src/database/database.options.ts` aplica TLS al cliente `pg`.
 
 ## 4. Render (ruta de costo S/0)
 
-`render.yaml` declara **solo** el servicio web Docker, sin base de datos de
-Render (su PostgreSQL administrado es un recurso pago). La ruta sin costo usa
-un PostgreSQL 17 administrado externo con plan gratuito (por ejemplo Neon) y
-las variables `POSTGRES_*` como secretos.
+Servicio `vigilant-tribble`, repositorio `KiritoHyrules/vigilant-tribble`,
+rama `main`, región Virginia (US East), runtime Docker y plan `free`
+(0.1 CPU, 512 MB). Directorio raíz del repositorio (`rootDir` omitido),
+Dockerfile `./Dockerfile`, contexto `.`, health check `/health` y despliegues
+automáticos desactivados (`autoDeployTrigger: 'off'`). Ver la
+[especificación oficial de Blueprint](https://render.com/docs/blueprint-spec).
 
-Pasos:
+**Elegimos Neon Free, PostgreSQL 17, AWS N. Virginia (`aws-us-east-1`).**
+La base queda fuera del ciclo de vida del contenedor y sin el vencimiento fijo
+de 30 días de Render Postgres Free. Esto permite ensayar antes de la
+demostración sin depender de una fecha de exposición aún no confirmada.
 
-1. Crear el PostgreSQL 17 externo y copiar host, puerto, base, usuario,
-   contraseña y modo TLS.
-2. Crear el Blueprint desde `render.yaml` (`autoDeploy: false`).
-3. Cargar los secretos en el panel; `CORS_ORIGINS` debe ser exactamente el
-   origen público final, por ejemplo `https://trasu.onrender.com`.
-4. Ejecutar las migraciones como tarea única (§5).
-5. Aprovisionar cuentas ficticias (§6).
-6. Verificar `/health` y el recorrido de acceso real.
-7. Activar despliegues solo después de los gates de §10.
+| Criterio | Render Postgres Free | Neon Free |
+|---|---|---|
+| PostgreSQL y almacenamiento | 17 seleccionable; 1 GB fijo. | 17 seleccionable; 1 GB por proyecto. |
+| Conexiones | Hasta 100 simultáneas; sin pool administrado en Free. | 112 directas a 0.25 CU, 105 disponibles a la aplicación; pool transaccional de hasta 10 000 clientes, no 10 000 conexiones de servidor. Para esta demo usar conexión directa. |
+| Persistencia y expiración | Independiente del servicio web; inaccesible al día 30 sin pagar, se elimina 14 días después. | El cómputo se suspende tras 5 minutos inactivo; los datos persisten. El plan no documenta una expiración fija de 30 días. |
+| TLS y latencia | En la misma región puede usar red privada; TLS interno con certificado autofirmado. | Conexión externa con TLS y verificación de servidor; misma zona geográfica, no la misma red privada. Medir latencia en frío y en caliente antes de la demo. |
+| Backups y costo | Sin backups administrados en Free; exportación lógica propia antes de vencer. S/0 dentro de cuotas. | Restauración instantánea de hasta 6 h, limitada a 1 GB de cambios; mantener dumps propios. S/0 dentro de cuotas Free (100 CU-h y 5 GB de transferencia pública por proyecto/mes). |
 
-Advertencias del plan gratuito: el servicio se suspende por inactividad (el
-primer acceso tarda en reactivarse), tiene poca memoria y no ofrece
-despliegues sin caída. La base externa gratuita puede tener límites de
-conexiones y de almacenamiento. Si se contrata Render PostgreSQL, hay que
-declararlo explícitamente y el objetivo S/0 deja de cumplirse.
+Fuentes: [Render Free](https://render.com/docs/free),
+[conexiones Render](https://render.com/docs/postgresql-creating-connecting),
+[planes Neon](https://neon.com/docs/introduction/plans),
+[regiones Neon](https://neon.com/docs/introduction/regions),
+[pool Neon](https://neon.com/docs/connect/connection-pooling) y
+[TLS Neon](https://neon.com/docs/connect/connect-securely).
+
+Preparar primero en local. La preparación aislada de recursos externos exige
+autorización separada; no aplicar el Blueprint público hasta cumplir los gates
+de §10 que sean verificables antes del lanzamiento y obtener autorización
+expresa. Tras el primer arranque autorizado, ejecutar el smoke de HTTPS,
+`/health`, login, lectura y logout antes de la demostración. Render Free
+suspende el servicio web tras 15 minutos inactivo y no garantiza despliegues
+sin interrupción;
+ensayar el primer acceso y vigilar cuotas y transferencia saliente hacia Neon.
+Para mantener S/0, usar un espacio Free sin método de pago y aceptar suspensiones
+o builds bloqueados al agotar las cuotas, no habilitar sobreconsumo.
+Cuando se autorice, cargar los secretos en el panel, mantener
+`POSTGRES_SSL=verify-full` y fijar `CORS_ORIGINS` al origen HTTPS real mostrado
+por Render (sin barra final). No almacenar dumps ni estado en el disco efímero
+del servicio web.
 
 ## 5. Migraciones controladas
 
 La imagen no migra sola. `synchronize` y `migrationsRun` siguen en `false`.
 
 ```sh
-# tarea única dentro del servicio (Render Shell o job con la misma imagen)
-/app/deploy/migrate.sh show
-/app/deploy/migrate.sh run
+# Una ejecución desde el equipo operador, con la imagen del commit a desplegar.
+# El archivo de variables queda fuera del repositorio y del contexto Docker.
+docker run --rm --env-file "$TRASU_DB_ENV" \
+  --entrypoint /app/deploy/migrate.sh trasu:prod show
+docker run --rm --env-file "$TRASU_DB_ENV" \
+  --entrypoint /app/deploy/migrate.sh trasu:prod run
 ```
 
 Reglas:
 
-- Una sola instancia o tarea ejecuta migraciones; nunca en paralelo con el
-  arranque de otra instancia.
+- Usar el endpoint directo de Neon y `POSTGRES_SSL=verify-full`. Una sola
+  persona ejecuta las migraciones antes del despliegue manual, sin Render Shell,
+  one-off job ni pre-deploy. Revisar primero el respaldo y la compatibilidad con
+  la versión que aún esté sirviendo tráfico.
 - `TRASU_RUN_MIGRATIONS_ON_START=1` existe para entornos de un solo proceso,
   pero no es el camino recomendado en producción.
 - No se editan migraciones ya integradas. BE-009a conserva `1795930000000`; las
@@ -135,7 +159,10 @@ Reglas:
 ## 6. Cuentas ficticias
 
 ```sh
-node /app/backend/dist/database/seeds/provision-accounts.js /ruta/accounts.json
+docker run --rm --env-file "$TRASU_DB_ENV" -e TRASU_PROVISION=1 \
+  --mount "type=bind,src=$TRASU_ACCOUNTS_FILE,dst=/run/trasu/accounts.json,readonly" \
+  --entrypoint node trasu:prod \
+  /app/backend/dist/database/seeds/provision-accounts.js /run/trasu/accounts.json
 ```
 
 Formato del archivo (nunca se versiona, contiene contraseñas):
@@ -154,6 +181,8 @@ Formato del archivo (nunca se versiona, contiene contraseñas):
 ```
 
 - Exige `NODE_ENV=production` y `TRASU_PROVISION=1` de forma explícita.
+  El archivo de cuentas debe ser UTF-8 sin BOM, local y fuera del repositorio.
+  No configurar `TRASU_PROVISION` ni subir ese archivo al servicio web.
 - Crea el catálogo canónico de roles (`roleLabels`) y rechaza roles fuera de
   ese catálogo.
 - Aborta sin cambios si un login ya existe; no hay `ON CONFLICT` silencioso.
@@ -176,10 +205,11 @@ cliente para no arrastrar una versión menor a la del servidor).
 
 ```sh
 POSTGRES_HOST=... POSTGRES_PORT=... POSTGRES_DB=... \
-POSTGRES_USER=... POSTGRES_PASSWORD=... PGSSLMODE=require \
+POSTGRES_USER=... POSTGRES_PASSWORD=... PGSSLMODE=verify-full PGSSLROOTCERT=... \
   ./deploy/backup.sh /ruta/respaldos
 
-TRASU_RESTORE_CONFIRM=restore-into-scratch POSTGRES_HOST=... ... \
+TRASU_RESTORE_CONFIRM=restore-into-scratch PGSSLMODE=verify-full PGSSLROOTCERT=... \
+  POSTGRES_HOST=... POSTGRES_PORT=... POSTGRES_DB=... POSTGRES_USER=... POSTGRES_PASSWORD=... \
   ./deploy/restore.sh /ruta/respaldos/trasu-<fecha>.dump trasu_scratch
 ```
 
@@ -190,9 +220,13 @@ verifica que la base destino tenga al menos 14 tablas.
 Drill verificado localmente: respaldo con 98 objetos y restauración en una base
 vacía con 16 tablas.
 
-Pendiente operativo: programar respaldos (Render Cron Job o el planificador del
-proveedor de base) y probar una restauración al menos una vez por incremento.
-Hoy no hay respaldos automáticos ni retención definidos.
+Operación S/0: ejecutar el respaldo desde un equipo operador antes de cada
+migración y de la demostración; conservarlo fuera de Git con acceso restringido
+y probar la restauración en una base desechable. Para Neon usar conexión
+directa y `PGSSLMODE=verify-full`; `PGSSLROOTCERT` apunta al bundle de CA de
+confianza en el equipo operador. Repetir la restauración de prueba al menos una
+vez por incremento. No se requiere un
+Render Cron Job. La política de retención y la automatización siguen pendientes.
 
 ## 9. Evidencia local (2026-12-04)
 
@@ -230,8 +264,9 @@ errores.
    loopback y todos los clientes comparten el mismo cupo. Antes de abrir al
    público hace falta limitar en el edge o resolver la IP de confianza en el
    backend. Es un riesgo aceptado solo para pruebas cerradas.
-4. **Respaldos programados y restauración probada** en el entorno real.
-5. **Origen definitivo** cargado en `CORS_ORIGINS` y en `render.yaml`; sin él
+4. **Respaldo y restauración probados** en una base desechable; si se autoriza
+   preparar la base externa, repetir allí la prueba aislada antes del lanzamiento.
+5. **Origen definitivo** cargado en `CORS_ORIGINS` antes de habilitar el acceso; sin él
    toda escritura devuelve `403`.
 6. **Migraciones integradas** de todos los módulos y probadas desde base vacía.
 7. **Secretos** cargados en el panel, nunca en Git; rotación documentada.

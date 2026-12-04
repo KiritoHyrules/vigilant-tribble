@@ -1,28 +1,30 @@
 # Render blueprint for the TRASU single-origin deployment.
 #
-# Free-plan path (S/0): one Docker web service, plus an external managed
-# PostgreSQL 17 (for example a free Neon project) configured through the
-# secret environment variables below. Render's own managed PostgreSQL is a paid
-# resource, so it is intentionally not declared here; see docs/deployment.md.
+# Academic validation path (S/0): one Docker web service and a separate
+# Neon Free PostgreSQL 17 database in Northern Virginia. See docs/deployment.md
+# for the trade-offs and deployment gates. Do not apply until authorized.
 #
 # Secrets are never stored in this file: sync:false makes Render prompt for them
 # in the dashboard.
 
 services:
   - type: web
-    name: trasu
+    name: vigilant-tribble
+    repo: https://github.com/KiritoHyrules/vigilant-tribble
+    branch: main
     runtime: docker
     plan: free
-    region: oregon
+    region: virginia
+    # Omitting rootDir keeps the service at the repository root.
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    autoDeploy: false
+    autoDeployTrigger: 'off'
     envVars:
       - key: NODE_ENV
         value: production
       - key: POSTGRES_SSL
-        value: require
+        value: verify-full
       - key: POSTGRES_HOST
         sync: false
       - key: POSTGRES_PORT
