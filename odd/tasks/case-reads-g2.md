@@ -1,5 +1,5 @@
 # Authorized case reads for G2
-Branch `feat/case-reads-g2` from `d4191d4`; preserve I3 history and avoid changes to the original PR.
+Branches `feat/case-reads-g2` from `d4191d4` and successor `feat/case-reads-g2-pagination` from `9a43604`; preserve I3 history and avoid changes to the original PR.
 Delivery: ask-on-risk, forecast 650–800 authored lines including recovered code; Jest and disposable PostgreSQL 17.
 
 ## Specs
@@ -21,3 +21,6 @@ Delivery: ask-on-risk, forecast 650–800 authored lines including recovered cod
 - L8: I3's original `a7f3cfe` remains an ancestor of the preserved continuation, not of this selective delivery branch: merging its ancestry into the read slice would make later Git merges treat excluded work as already integrated. The original case migration's Git blob matches `a7f3cfe` exactly; preserve its author on the recovered migration and reference the source commits explicitly.
 - L9: The first correction check stopped at ESLint because the test embedded an unsafe Jest matcher value. After replacing it with typed history and plain-object expectations, lint/build passed, all five fresh migrations applied, and all 46 backend e2e plus 30 unit tests passed. The independent recheck is running.
 - L10: The independent and permanent future-holder probes each passed on disposable PostgreSQL 17. Activating the same assignment flipped access, holder filters, completeness and readiness. Unchanged earlier evidence remains applicable; hosted CI and G2 browser proof remain pending.
+- L11: On `feat/case-reads-g2-pagination`, carry forward the verified scratch fix and add a permanent HTTP regression. The old candidate `9a43604` and its review are untouched; this branch is a local successor, not a native correction. The independent scratch probe reproduced `total: 0` with one row; the prototype passed with an empty page at the boundary and the row appearing on the next request. Prototype: 52 e2e, 30 unit, build and source lint passed on PostgreSQL 17. Successor branch checks pending.
+- L12: Successor lint and build passed and all five migrations applied on fresh PostgreSQL 17. The e2e run passed 46 of 47 tests including the case suite, but `test/auth.e2e-spec.ts` failed once. Units were not reached. Started an isolated auth rerun with failure details and the unit suite; no publication.
+- L13: Fresh PostgreSQL 17 rerun: all 12 auth e2e tests and all 30 unit tests passed; `git diff --check` passed. No auth source or test was changed. The first failure was not reproducible and its specific cause was not captured. Independent check, hosted CI and publication remain pending.

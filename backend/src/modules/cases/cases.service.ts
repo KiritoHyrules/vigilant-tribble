@@ -67,7 +67,9 @@ export class CasesService {
         occurredAt: new Date(),
       },
       async (tx) => {
-        const conditions = [caseReadScope('c.id', '$1')];
+        // Keep the total, page and holder hydration on one snapshot and clock.
+        await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        const conditions = [caseReadScope('c.id', '$1', 'transaction')];
         const params: unknown[] = [actor.id];
         const pushParam = (val: unknown): string => {
           params.push(val);
@@ -91,17 +93,17 @@ export class CasesService {
         if (query.holderId !== undefined) {
           const p = pushParam(query.holderId);
           conditions.push(
-            `EXISTS (SELECT 1 FROM responsibility hr WHERE hr.case_id = c.id AND hr.holder_id = ${p} AND ${currentResponsibility('hr')})`,
+            `EXISTS (SELECT 1 FROM responsibility hr WHERE hr.case_id = c.id AND hr.holder_id = ${p} AND ${currentResponsibility('hr', 'transaction')})`,
           );
         }
 
         if (query.unassigned === true) {
           conditions.push(
-            `(SELECT COUNT(*) FROM responsibility ur WHERE ur.case_id = c.id AND ${currentResponsibility('ur')}) < 2`,
+            `(SELECT COUNT(*) FROM responsibility ur WHERE ur.case_id = c.id AND ${currentResponsibility('ur', 'transaction')}) < 2`,
           );
         } else if (query.unassigned === false) {
           conditions.push(
-            `(SELECT COUNT(*) FROM responsibility ur WHERE ur.case_id = c.id AND ${currentResponsibility('ur')}) = 2`,
+            `(SELECT COUNT(*) FROM responsibility ur WHERE ur.case_id = c.id AND ${currentResponsibility('ur', 'transaction')}) = 2`,
           );
         }
 
@@ -188,7 +190,7 @@ export class CasesService {
       `SELECT r.case_id, r.holder_id AS participant_id, p.display_name, r.scope, r.started_at
        FROM responsibility r
        JOIN participant p ON p.id = r.holder_id
-       WHERE r.case_id = ANY($1::uuid[]) AND ${currentResponsibility('r')}
+       WHERE r.case_id = ANY($1::uuid[]) AND ${currentResponsibility('r', 'transaction')}
        ORDER BY r.scope ASC`,
       [caseIds],
     );

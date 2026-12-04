@@ -241,6 +241,63 @@ describe('Case reads with production access policy', () => {
     await agent.get(`${path}/${caseId}`).set('Cookie', vocalCookie).expect(404);
   });
 
+  it('keeps the total and page consistent as a responsibility becomes effective', async () => {
+    const pendingCase = randomUUID();
+    await db.query('INSERT INTO case_record(id) VALUES ($1)', [pendingCase]);
+    await db.query(
+      `INSERT INTO case_reference(case_id,space_code,original_reference,is_primary,source_kind,source_key)
+       VALUES ($1,$2,'CASE-PAGE-BOUNDARY',true,'test_fixture','cases-access')`,
+      [pendingCase, space],
+    );
+    await db.query(
+      `INSERT INTO responsibility(case_id,scope,holder_id,started_at,source_kind,source_key)
+       VALUES ($1,'analyst',$2,clock_timestamp()+interval '1 day','test_fixture','cases-access')`,
+      [pendingCase, holderId],
+    );
+
+    const original = db.query.bind(db);
+    let intercepted = false;
+    const probe = jest
+      .spyOn(db, 'query')
+      .mockImplementation(async (sql, params, runner) => {
+        if (
+          !runner ||
+          !sql.startsWith('SELECT COUNT(*)::text AS total FROM case_record c')
+        ) {
+          return original<unknown>(sql, params, runner);
+        }
+        intercepted = true;
+        await original(
+          `UPDATE responsibility SET started_at=clock_timestamp()+interval '750 milliseconds'
+         WHERE case_id=$1 AND holder_id=$2`,
+          [pendingCase, holderId],
+          runner,
+        );
+        const count = await original<unknown>(sql, params, runner);
+        await original(
+          `SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM started_at - clock_timestamp()) + 0.05))
+         FROM responsibility WHERE case_id=$1 AND holder_id=$2`,
+          [pendingCase, holderId],
+          runner,
+        );
+        return count;
+      });
+    const page = () =>
+      request(app.getHttpServer())
+        .get('/api/v1/cases')
+        .query({ spaceCode: space, reference: 'CASE-PAGE-BOUNDARY', limit: 1 })
+        .set('Cookie', holderCookie);
+    try {
+      const response = await page().expect(200);
+      expect(intercepted).toBe(true);
+      expect(response.body).toMatchObject({ total: 0, data: [] });
+    } finally {
+      probe.mockRestore();
+    }
+    const next = await page().expect(200);
+    expect(next.body).toMatchObject({ total: 1, data: [{ id: pendingCase }] });
+  });
+
   it('does not borrow a second pool connection while auditing case reads', async () => {
     const audit = app.get(AuditService);
     const mandatoryRead = audit.mandatoryRead.bind(audit);
