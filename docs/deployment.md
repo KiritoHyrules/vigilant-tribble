@@ -20,8 +20,8 @@ edge del proveedor (Render)  ── HTTP interno ──▶  contenedor
 
 - La API sigue escuchando **solo en loopback** (`main.ts` no se modificó).
 - nginx es el único proceso público y reescribe las cabeceras del cliente:
-  `X-Forwarded-Proto: https`, `X-Forwarded-For: $remote_addr` y
-  `X-TRASU-Proxy-Proof: <secreto>`.
+  `X-Forwarded-Proto: https`, `X-Forwarded-For` y `X-TRASU-Client-IP` con la
+  dirección de `CF-Connecting-IP`, y `X-TRASU-Proxy-Proof: <secreto>`.
 - El backend solo emite cookie `Secure` si el par es loopback **y** el proof
   coincide en tiempo constante. Un cliente no puede falsificarlo: nginx
   reemplaza cualquier `X-TRASU-Proxy-Proof` entrante (verificado).
@@ -273,18 +273,24 @@ un mismo cliente devolvieron `401`; el siguiente devolvió `429` (25.2 s
 para la secuencia). El pico del cgroup fue **115 785 728 bytes (110.4 MiB)**,
 la muestra posterior fue **58.27 MiB** y no hubo OOM. Esto no prueba
 aislamiento entre clientes, carga concurrente sostenida ni TLS del edge.
-No usar `X-Forwarded-For`, `X-Real-IP` ni `Rndr-Id` como clave por cliente sin
-una garantía documentada del proxy de Render y pruebas del límite de confianza.
+No usar `X-Forwarded-For`, `X-Real-IP` ni `Rndr-Id` como clave por cliente:
+Cloudflare agrega direcciones a la cadena que envía el cliente, así que su
+primera entrada es falsificable. La vista previa usa `CF-Connecting-IP`, que
+Cloudflare escribe en el borde y rechaza si el cliente intenta imponerla
+(error 1000; comprobado en el servicio operativo).
 
-**Criterio de integración del límite:** confirmar qué cabecera sobrescribe
-Render, qué origen autentica ese salto y si existe una ruta alternativa al
-servicio que no pase por ese salto. Sin las tres garantías, conservar el
-límite global actual como protección del proceso, no como cuota por cliente.
-No usar una cookie renovable, el nombre de login ni una cadena de IP declarada
-por el cliente como sustituto de identidad de red. El ensayo de aceptación
-debe saturar la cuota de un cliente y dejar que otro cliente real inicie sesión,
-además de demostrar que cambiar cabeceras no cambia la cuota asignada. Este
-criterio sigue bloqueando el lanzamiento.
+**Criterio de integración del límite:** confirmar qué cabecera escribe el borde,
+qué origen autentica ese salto y si existe una ruta alternativa al servicio que
+no pase por ese salto. La vista previa cumple el camino público: `CF-Connecting-IP`
+lo escribe Cloudflare y una petición que intente imponerlo recibe `403`; una
+`X-Forwarded-For` falsa no cambia la cuota. La red privada de Render no pasa por
+Cloudflare y podría imponer la cabecera; este servicio no recibe llamadas de
+otros servicios del workspace. Si se agrega otro servicio, reevaluar el límite
+o conservar el cupo compartido. No usar una cookie renovable, el nombre de login
+ni una cadena de IP declarada por el cliente como sustituto de identidad de red.
+El ensayo de aceptación debe saturar la cuota de un cliente y dejar que otro
+cliente real inicie sesión, además de demostrar que cambiar cabeceras no cambia
+la cuota asignada. Ese ensayo en el edge sigue bloqueando el lanzamiento.
 
 **Ensayo sostenido local, 0.1 CPU / 512 MiB:** 78 ciclos secuenciales de
 `/health` y `/?access=real` en 65.8 s, todos `200`; `/health` tardó como
