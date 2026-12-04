@@ -1,0 +1,45 @@
+# Render blueprint for the TRASU single-origin deployment.
+#
+# Free-plan path (S/0): one Docker web service, plus an external managed
+# PostgreSQL 17 (for example a free Neon project) configured through the
+# secret environment variables below. Render's own managed PostgreSQL is a paid
+# resource, so it is intentionally not declared here; see docs/deployment.md.
+#
+# Secrets are never stored in this file: sync:false makes Render prompt for them
+# in the dashboard.
+
+services:
+  - type: web
+    name: trasu
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: POSTGRES_SSL
+        value: require
+      - key: POSTGRES_HOST
+        sync: false
+      - key: POSTGRES_PORT
+        sync: false
+      - key: POSTGRES_DB
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: AUTH_LOOPBACK_PROXY_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: OPERATIONS_OPERATOR_IDS
+        value: ''
+      - key: AUDIT_READER_IDS
+        value: ''
+      - key: AUTH_ALLOW_LOCAL_HTTP
+        value: 'false'
