@@ -28,28 +28,21 @@ de releer no quedan cubiertas por estos casos. Tampoco se comprueba la política
 del contador (inicio, alcance o avance al confirmar): la regla pura solo compara
 valores y no aplica la mutación persistente. No se añaden pruebas Jest duplicadas.
 
-## Datos reutilizables
-
-[`documentContentSamples`](fixtures/document-content.ts) aporta tres muestras
-ficticias: un original con espacios significativos, tabulación, CRLF y un
-carácter acentuado precompuesto; la primera variante solo cambia CRLF por LF y
-la segunda solo cambia ese carácter por su forma descompuesta. Usar el original
-para el alta y las dos variantes como cambios distinguibles en la carrera.
-
-Las muestras son valores lógicos, no archivos de un formato admitido. Cuando
-se ratifique P-01, preparar entradas válidas para ese formato y conservar antes
-de escribir una referencia independiente de la representación exacta que deba
-persistirse. Comparar el valor completo: igualdad estricta para texto o longitud
-y cada byte si se ratifican octetos. No normalizar para comparar, ni usar solo
-el nombre, la vista previa o la huella como prueba de igualdad. Para E-08A,
-verificar que las tres representaciones de prueba sean distintas antes de correrlo.
-
 ## Integración con PostgreSQL
 
-La suite del servicio y el upgrade con datos se verificaron en PostgreSQL
-17 desechable. El [log de integración](../../odd/tasks/be-009a-persistence.md)
-distingue las pruebas ejecutadas de los escenarios candidatos y de la futura
-exposición HTTP.
+La suite anterior y el upgrade con datos se verificaron en PostgreSQL 17
+desechable hasta `c65f150`; consultar el
+[log de integración](../../odd/tasks/be-009a-persistence.md) para esa evidencia.
+
+La [suite documental](document-persistence.e2e-spec.ts) usa PDFs sintéticos con
+bytes binarios, finales de línea mixtos y referencias cruzadas. Comprueba la
+relectura exacta y compara SHA-256 calculado en Node con la huella de PostgreSQL.
+La carrera mantiene la fila bloqueada hasta que las dos sesiones esperan por
+ella y comprueba que solo se persisten los bytes y la huella de la ganadora.
+Comprueba también el rechazo del servicio al editar una versión ya sometida,
+el rechazo del trigger a una edición SQL directa y la conservación del estado.
+Para los límites, admite 10 485 760 bytes y rechaza 0 y 10 485 761 bytes en alta
+y edición; la restricción de PostgreSQL se prueba también por SQL directo.
 
 Usar PostgreSQL 17 aislado y descartable, con las migraciones aprobadas aplicadas
 y `synchronize: false`. Crear expediente y participantes ficticios por escenario.
@@ -73,11 +66,10 @@ variante HTTP con Supertest requiere una política y un contrato HTTP acordados.
 
 ## Bloqueos y responsables
 
-- **P-01 · I1 con I4:** ratificar representación, formatos, límites y alcance
-  de la huella antes de materializar las entradas válidas y la comparación real.
-- **P-03 · I1 con I4:** ratificar IDs, FK, numeración, composición del alta,
-  frontera de edición, contador y mecanismo de protección; I1 valida el orden
-  de la migración. Sin esquema y servicio documental no se ejecutan estos casos.
+- **Validación estructural PDF · I4 con I1:** aprobar el parser y su tratamiento
+  de estructuras recuperables (véase [BE-009a en el README](../README.md#document-persistence-be-009a)).
+  Añadir entonces una regresión que rechace un PDF con cabecera y `%%EOF`
+  reconocibles pero sin una estructura válida.
 - **P-05 · I2, I3 e I4:** acordar atribución, acceso, visibilidad y errores antes
   de habilitar operaciones protegidas o verificar su contrato HTTP.
 - **P-06 · I5 e I1, con I2 para lecturas:** acordar cuándo se exige evidencia

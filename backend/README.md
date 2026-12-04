@@ -208,10 +208,19 @@ database that contains real or shared data.
 restricted participant and case references. The internal service creates a
 project and its first version atomically, reads an exact version within its
 project, and writes a changed draft only at its expected edit revision.
-PDF signature and trailer checks bound inputs to 10 MiB but are not full PDF
-parsing or content safety checks. PostgreSQL preserves the original bytes and
-computes SHA-256; the database trigger protects submitted versions and immutable
-registration fields. A populated rollback is refused to protect history.
+The service rejects empty input and input over 10 MiB (10,485,760 bytes). Its
+header and `%%EOF` checks do not verify PDF structure: a file can pass both
+without valid cross-references, a trailer or a document catalog. The minimal
+fix is to validate the existing byte snapshot with an approved server-side PDF
+parser before either write, without repairing or reserializing the bytes stored.
+There is no such dependency in the backend; I4 must coordinate its approval and
+the handling of parser-recoverable files with I1 before implementing the check.
+
+PostgreSQL preserves the original bytes and computes SHA-256; the database
+trigger protects submitted versions and immutable registration fields. A
+populated rollback is refused to protect history. See the
+[BE-009a test plan](test/be-009a-document-persistence.md) for isolated PostgreSQL
+coverage.
 
 This service is not exposed over HTTP until document access and required audit
 rules are ratified. It does not send a version for review or trigger dispatch.

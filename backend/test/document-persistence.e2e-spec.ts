@@ -1,6 +1,34 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import source from '../src/database/data-source';
 import { DocumentPersistenceService } from '../src/modules/documents/document-persistence.service';
+
+const maxPdfBytes = 10_485_760;
+const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest();
+
+function pdfFixture(label: string, size?: number): Buffer {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Resources << >> >>',
+  ];
+  let body = `%PDF-1.7\r\n%\xE2\xE3\xCF\xD3\r\n% ${label}\r\n`;
+  const offsets = objects.map((object, index) => {
+    const offset = body.length;
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, '0')} 00000 n \n`;
+  });
+  const xref = `xref\n0 4\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n`;
+  const footer = (offset: number) =>
+    `${xref}${String(offset).padStart(10, '0')}\n%%EOF\n`;
+  const unpaddedSize = body.length + footer(body.length).length;
+  const padding = (size ?? unpaddedSize) - unpaddedSize;
+  const line = ' '.repeat(127) + '\n';
+  body += line.repeat(Math.floor(padding / line.length));
+  const remainder = padding % line.length;
+  if (remainder > 0) body += ' '.repeat(remainder - 1) + '\n';
+  return Buffer.from(body + footer(body.length), 'latin1');
+}
 
 describe('Document persistence schema (PostgreSQL)', () => {
   async function documentFixture() {
@@ -31,7 +59,7 @@ describe('Document persistence schema (PostgreSQL)', () => {
     const version = await service.createInitial(
       caseId,
       actor,
-      Buffer.from('%PDF-1.7\n% original\n%%EOF\n'),
+      pdfFixture('original'),
     );
     await source.query(
       'UPDATE document_version SET submitted_at=clock_timestamp() WHERE id=$1',
@@ -54,16 +82,16 @@ describe('Document persistence schema (PostgreSQL)', () => {
 
   it('persists and hashes the validated byte snapshot for create and edit', async () => {
     const { service, actor, caseId } = await documentFixture();
-    const initial = Buffer.from('%PDF-1.7\n% original\n%%EOF\n');
+    const initial = pdfFixture('original');
     const expectedInitial = Buffer.from(initial);
     const creating = service.createInitial(caseId, actor, initial);
     initial[0] = 0;
     const created = await creating;
     expect(created).toMatchObject({
       content: expectedInitial,
-      content_sha256: createHash('sha256').update(expectedInitial).digest(),
+      content_sha256: sha256(expectedInitial),
     });
-    const replacement = Buffer.from('%PDF-1.7\n% replacement\n%%EOF\n');
+    const replacement = pdfFixture('replacement');
     const expectedReplacement = Buffer.from(replacement);
     const editing = service.edit(
       created.project_id,
@@ -77,7 +105,7 @@ describe('Document persistence schema (PostgreSQL)', () => {
       service.readExact(created.project_id, created.id),
     ).resolves.toMatchObject({
       content: expectedReplacement,
-      content_sha256: createHash('sha256').update(expectedReplacement).digest(),
+      content_sha256: sha256(expectedReplacement),
       edit_revision: 1,
     });
   });
@@ -86,7 +114,7 @@ describe('Document persistence schema (PostgreSQL)', () => {
     const service = new DocumentPersistenceService(source);
     const actor = randomUUID();
     const caseId = randomUUID();
-    const pdf = Buffer.from('%PDF-1.7\n% synthetic specimen\n%%EOF\n');
+    const pdf = pdfFixture('synthetic specimen');
     await source.query('INSERT INTO case_record(id) VALUES ($1)', [caseId]);
     await expect(
       service.createInitial(caseId, actor, pdf),
@@ -116,7 +144,12 @@ describe('Document persistence schema (PostgreSQL)', () => {
     });
     await expect(
       service.readExact(created.project_id, created.id),
-    ).resolves.toMatchObject({ content: pdf });
+    ).resolves.toEqual({
+      ...created,
+      content: pdf,
+      content_sha256: sha256(pdf),
+      submitted_at: null,
+    });
     await expect(
       service.readExact(created.project_id, randomUUID()),
     ).resolves.toBeNull();
@@ -125,38 +158,107 @@ describe('Document persistence schema (PostgreSQL)', () => {
     ).resolves.toBeNull();
   });
 
-  it('admits only one edit at the expected revision', async () => {
-    const service = new DocumentPersistenceService(source);
-    const actor = randomUUID();
-    const caseId = randomUUID();
-    await source.query(
-      `INSERT INTO participant(id,display_name) VALUES ($1,'Edit owner')`,
-      [actor],
+  it('persists only the winning bytes and hash from concurrent edits', async () => {
+    const { service, actor, caseId } = await documentFixture();
+    const created = await service.createInitial(
+      caseId,
+      actor,
+      pdfFixture('initial'),
     );
-    await source.query('INSERT INTO case_record(id) VALUES ($1)', [caseId]);
-    const pdf = (line: string) => Buffer.from(`%PDF-1.7\n% ${line}\n%%EOF\n`);
-    const created = await service.createInitial(caseId, actor, pdf('initial'));
-    const results = await Promise.allSettled([
-      service.edit(created.project_id, created.id, 0, pdf('first edit')),
-      service.edit(created.project_id, created.id, 0, pdf('second edit')),
-    ]);
-    const success = results.filter((result) => result.status === 'fulfilled');
-    const denied = results.filter((result) => result.status === 'rejected');
-    expect(success).toHaveLength(1);
-    expect(denied).toHaveLength(1);
-    expect(denied[0]).toMatchObject({ reason: { status: 409 } });
+    const candidates = [pdfFixture('first edit'), pdfFixture('second edit')];
+    const { edits } = await source.transaction(async (tx) => {
+      const [{ pid }]: { pid: number }[] = await tx.query(
+        'SELECT pg_backend_pid() AS pid FROM document_version WHERE id=$1 FOR UPDATE',
+        [created.id],
+      );
+      const edits = Promise.allSettled(
+        candidates.map((pdf) =>
+          service.edit(
+            created.project_id,
+            created.id,
+            created.edit_revision,
+            pdf,
+          ),
+        ),
+      );
+      // Release the row only after both independent edits are waiting on it.
+      const deadline = performance.now() + 10_000;
+      while (performance.now() < deadline) {
+        const [{ count }]: { count: number }[] = await source.query(
+          `WITH RECURSIVE blocked(pid) AS (
+             SELECT $1::int
+             UNION
+             SELECT a.pid FROM pg_stat_activity a
+             JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))
+             WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
+           ) SELECT count(*)::int - 1 AS count FROM blocked`,
+          [pid],
+        );
+        if (count === candidates.length) return { edits };
+        await delay(20);
+      }
+      throw new Error('Both edits did not reach the PostgreSQL row lock.');
+    });
+    const results = await edits;
+    const winner = results.findIndex((result) => result.status === 'fulfilled');
+    expect(winner).toBeGreaterThanOrEqual(0);
+    expect(results[1 - winner]).toMatchObject({
+      status: 'rejected',
+      reason: { status: 409 },
+    });
     await expect(
       service.readExact(created.project_id, created.id),
-    ).resolves.toMatchObject({ edit_revision: 1 });
-  });
+    ).resolves.toEqual({
+      ...created,
+      content: candidates[winner],
+      content_sha256: sha256(candidates[winner]),
+      edit_revision: 1,
+    });
+  }, 30_000);
+
+  it('accepts exactly 10 MiB and rejects empty or oversized content without writes', async () => {
+    const { service, actor, caseId } = await documentFixture();
+    const max = pdfFixture('maximum', maxPdfBytes);
+    const oversized = pdfFixture('oversized', maxPdfBytes + 1);
+    expect(max.length).toBe(maxPdfBytes);
+    expect(oversized.length).toBe(maxPdfBytes + 1);
+    const invalid = [Buffer.alloc(0), oversized];
+    for (const pdf of invalid) {
+      await expect(
+        service.createInitial(caseId, actor, pdf),
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(
+      source.query('SELECT id FROM document_project WHERE case_id=$1', [
+        caseId,
+      ]),
+    ).resolves.toEqual([]);
+
+    const created = await service.createInitial(caseId, actor, max);
+    for (const pdf of invalid) {
+      await expect(
+        service.edit(created.project_id, created.id, 0, pdf),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        source.query(
+          'UPDATE document_version SET content=$2, edit_revision=1 WHERE id=$1',
+          [created.id, pdf],
+        ),
+      ).rejects.toMatchObject({ code: '23514' });
+    }
+    const reread = await service.readExact(created.project_id, created.id);
+    expect(reread?.edit_revision).toBe(0);
+    expect(reread?.content.equals(max)).toBe(true);
+    expect(reread?.content_sha256).toEqual(sha256(max));
+  }, 30_000);
 
   it('preserves exact bytes and rejects stale revisions or changes after submission', async () => {
     const actor = randomUUID();
     const caseId = randomUUID();
     const project = randomUUID();
     const version = randomUUID();
-    const pdf = Buffer.from('%PDF-1.7\n% synthetic specimen\n%%EOF\n');
-    const changed = Buffer.from('%PDF-1.7\n% synthetic edit\n%%EOF\n');
+    const pdf = pdfFixture('synthetic specimen');
+    const changed = pdfFixture('synthetic edit');
     await source.transaction(async (tx) => {
       await tx.query(
         `INSERT INTO participant(id,display_name) VALUES ($1,'Document fixture')`,
@@ -175,7 +277,7 @@ describe('Document persistence schema (PostgreSQL)', () => {
       expect(rows).toEqual([
         {
           content: pdf,
-          content_sha256: createHash('sha256').update(pdf).digest(),
+          content_sha256: sha256(pdf),
           edit_revision: 0,
         },
       ]);
@@ -191,13 +293,30 @@ describe('Document persistence schema (PostgreSQL)', () => {
       );
     await expect(edit(1)).resolves.toEqual([]);
     await expect(edit(0)).resolves.toEqual([
-      { content_sha256: createHash('sha256').update(changed).digest() },
+      { content_sha256: sha256(changed) },
     ]);
     await source.query(
       'UPDATE document_version SET submitted_at=clock_timestamp() WHERE id=$1',
       [version],
     );
     await expect(edit(1)).resolves.toEqual([]);
+    const service = new DocumentPersistenceService(source);
+    const submitted = await service.readExact(project, version);
+    expect(submitted?.submitted_at).toBeInstanceOf(Date);
+    expect(submitted).toMatchObject({
+      content: changed,
+      content_sha256: sha256(changed),
+      edit_revision: 1,
+    });
+    await expect(service.edit(project, version, 1, pdf)).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(
+      source.query(
+        'UPDATE document_version SET content=$2, edit_revision=2 WHERE id=$1',
+        [version, pdf],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
     await expect(
       source.query(
         'UPDATE document_version SET submitted_at=NULL WHERE id=$1',
@@ -207,11 +326,8 @@ describe('Document persistence schema (PostgreSQL)', () => {
     await expect(
       source.query('DELETE FROM document_version WHERE id=$1', [version]),
     ).rejects.toMatchObject({ code: '23514' });
-    await expect(
-      source.query(
-        'SELECT content,edit_revision FROM document_version WHERE id=$1',
-        [version],
-      ),
-    ).resolves.toEqual([{ content: changed, edit_revision: 1 }]);
+    await expect(service.readExact(project, version)).resolves.toEqual(
+      submitted,
+    );
   });
 });
