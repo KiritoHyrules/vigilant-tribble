@@ -153,11 +153,9 @@ proxy or NAT shares one budget. For a proxied deployment, enforce appropriate
 per-client limits at the trusted ingress; the application's global ceiling
 still applies. Traffic from multiple peers can still exhaust that ceiling.
 
-`case:read` allows a current holder with the matching server-side role; a
-matching role without the assignment is not enough. Search must apply the
-same predicate before pagination and counting, and case detail must map a
-denial to the same `404` as a missing case. No case write attribution is
-created here. Explicit deployment allowlists `OPERATIONS_OPERATOR_IDS`
+For `case:read` resource authorization, see
+[Authorized case reads](#authorized-case-reads-partial-be-007b).
+Explicit deployment allowlists `OPERATIONS_OPERATOR_IDS`
 and `AUDIT_READER_IDS` contain comma-separated participant UUIDs and are
 empty by default. Operations require the `support` membership as well; for
 existing interventions, only an attributed opener can verify, close or read
@@ -202,6 +200,27 @@ Reapplying the migration recreates empty tables; it does not recover data.
 Test rollback only against a disposable database. Do not use it to repair a
 database that contains real or shared data.
 
+Automated follow-ups: exercise seed rejection for unsupported environments,
+non-loopback hosts and unmarked databases; run the seed twice and verify
+transactional rollback on a conflicting reference; and exercise migration
+apply, revert and reapply from a disposable empty database in CI.
+
+### Authorized case reads (partial BE-007b)
+
+`GET /api/v1/cases` and `GET /api/v1/cases/:id` require a signed-in participant
+with an active account.
+`case:read` requires both current case responsibility and the matching role
+persisted on the server. The same rule scopes the collection before counting
+and pagination. An inaccessible detail is indistinguishable from a missing case
+(`404`). Mandatory audit persistence must succeed before data is returned.
+
+The detail preserves references, holders, history, incidences, and institutional
+document references from I3's implementation. The migrations
+`1795880000000-CasesIntakeAndIncidences` and
+`1795881000000-CaseIncidenceIntegrity` add storage and prevent an incidence from
+linking to another case's intake. This increment grants no case write authority
+and exposes no incorporation, assignment, or reassignment write routes.
+
 ### Document persistence (BE-009a)
 
 `1795930000000-DocumentPersistence` creates projects and numbered versions, with
@@ -215,8 +234,3 @@ registration fields. A populated rollback is refused to protect history.
 
 This service is not exposed over HTTP until document access and required audit
 rules are ratified. It does not send a version for review or trigger dispatch.
-
-Automated follow-ups: exercise seed rejection for unsupported environments,
-non-loopback hosts and unmarked databases; run the seed twice and verify
-transactional rollback on a conflicting reference; and exercise migration
-apply, revert and reapply from a disposable empty database in CI.

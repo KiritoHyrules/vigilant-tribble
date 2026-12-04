@@ -6,32 +6,63 @@
 
 ## Kanban operativo
 
-Estado verificado el 2026-11-27: **1 Done, 4 Ready, 13 Backlog**. Este es el único tablero operativo en Markdown; no mantener una copia local paralela. Los cambios de estado se registran en esta tabla con evidencia enlazada al Issue o PR. Una etiqueta histórica no prevalece sobre el cierre verificado de un Issue.
+Estado verificado el 2026-12-04: **8 Done, 6 In progress, 1 Ready, 3 Backlog**. Este es el único tablero operativo en Markdown; no mantener una copia local paralela. Los cambios de estado se registran en esta tabla con evidencia enlazada al Issue o PR. Una etiqueta histórica no prevalece sobre el cierre verificado de un Issue. **In progress** significa que queda trabajo, integración o evidencia pendiente; no equivale a Done.
 
 | Tarjeta | Responsable | Estado | Evidencia o condición de entrada |
 |---|---|---|---|
 | [BE-001](https://github.com/KiritoHyrules/vigilant-tribble/issues/2) | I1 | Done | Contrato ratificado e integrado mediante [PR #22](https://github.com/KiritoHyrules/vigilant-tribble/pull/22); Issue cerrado. |
 | [BE-002](https://github.com/KiritoHyrules/vigilant-tribble/issues/3) | I2 | Done | [Aprobación de I1](https://github.com/KiritoHyrules/vigilant-tribble/pull/20#pullrequestreview-6083824236); [PR #20](https://github.com/KiritoHyrules/vigilant-tribble/pull/20) fusionado por squash en [`2466758`](https://github.com/KiritoHyrules/vigilant-tribble/commit/2466758cd36a8b1be938b2a12df20c5fd51d55d6); Issue cerrado por `Closes #3`. |
-| [BE-003](https://github.com/KiritoHyrules/vigilant-tribble/issues/4) | I3 | Ready | Abierta; puede contrastar el contrato de expedientes con la base integrada. |
-| [BE-004](https://github.com/KiritoHyrules/vigilant-tribble/issues/5) | I4 | Ready | Abierta; puede avanzar el contrato documental. |
+| [BE-003](https://github.com/KiritoHyrules/vigilant-tribble/issues/4) | I3 | Ready | Contrato existente de I3 ([PR #27](https://github.com/KiritoHyrules/vigilant-tribble/pull/27)), recuperado sin reescritura en [borrador #35](https://github.com/KiritoHyrules/vigilant-tribble/pull/35). Falta identificar y ratificar la fuente de atribución operativa; el contrato no está en `main`. |
+| [BE-004](https://github.com/KiritoHyrules/vigilant-tribble/issues/5) | I4 | Done | [Contrato documental](../contracts/documentary-cycle-v1.md) integrado en [PR #26](https://github.com/KiritoHyrules/vigilant-tribble/pull/26) (`2a40c18`); Issue cerrado. |
 | [BE-005](https://github.com/KiritoHyrules/vigilant-tribble/issues/6) | I1 (temporal; antes I5) | Done | [Contrato ratificado](../contracts/audit-exchange-operations-v1.md), integrado en [PR #24](https://github.com/KiritoHyrules/vigilant-tribble/pull/24); Issue cerrado. |
 | [BE-006](https://github.com/KiritoHyrules/vigilant-tribble/issues/7) | I1, con I2/I3 | Done | Migración, semilla ficticia y pruebas integradas con el PR que cierra el Issue #7. |
-| [BE-007a](https://github.com/KiritoHyrules/vigilant-tribble/issues/8) | I2 | Ready | G1 y tablas de identidad de BE-006 integrados. |
-| [BE-007b](https://github.com/KiritoHyrules/vigilant-tribble/issues/9) | I3 | Backlog | G1, BE-003, BE-006 y política de I2. |
+| [BE-007a](https://github.com/KiritoHyrules/vigilant-tribble/issues/8) | I2 | Done | Login, sesión y cierre con cookie HttpOnly, CSRF y orígenes explícitos, integrados en [PR #28](https://github.com/KiritoHyrules/vigilant-tribble/pull/28) (`d4191d4`); CI verde e Issue cerrado. |
+| [BE-007b](https://github.com/KiritoHyrules/vigilant-tribble/issues/9) | I3 | In progress | Consulta autorizada integrada en [PR #29](https://github.com/KiritoHyrules/vigilant-tribble/pull/29) (`c632adc`): alcance por atribución vigente, ocultación `404` y auditoría de lectura. Incorporación pendiente de la regla de atribución por expediente. |
 | [BE-008](https://github.com/KiritoHyrules/vigilant-tribble/issues/10) | I1 (temporal; antes I5) | Done | Migración y servicio de auditoría incorporados por el PR que cierra el Issue #10; consumo HTTP de identidad y expedientes en las tarjetas respectivas. |
-| [BE-009a](https://github.com/KiritoHyrules/vigilant-tribble/issues/11) | I4 | Backlog | G1, contrato de BE-004, IDs y FK aprobados para persistencia. |
-| [BE-010](https://github.com/KiritoHyrules/vigilant-tribble/issues/12) | I1, con I2/I3 | Backlog | BE-007a, BE-007b y BE-008. |
-| [BE-011](https://github.com/KiritoHyrules/vigilant-tribble/issues/13) | I3 | Backlog | BE-007b, BE-008 y transiciones de BE-003. |
-| [BE-009b](https://github.com/KiritoHyrules/vigilant-tribble/issues/14) | I4 | Backlog | BE-009a, BE-011, BE-008 y contrato de BE-004. |
-| [BE-012](https://github.com/KiritoHyrules/vigilant-tribble/issues/15) | I5 | Ready | Puede comenzar el trabajo que no requiere la salida ordinaria. La salida ordinaria sigue pendiente de BE-009b. |
+| [BE-009a](https://github.com/KiritoHyrules/vigilant-tribble/issues/11) | I4 | In progress | Persistencia exacta de proyecto y versión (2 tablas, servicio, inmutabilidad, rollback) en [`feat/be-009a-continuation`](https://github.com/KiritoHyrules/vigilant-tribble/tree/feat/be-009a-continuation) (`efabdcd`), ya publicada; PR por abrir. Rutas protegidas bloqueadas por P-05/P-06; migración `1795930000000` reservada. |
+| [BE-010](https://github.com/KiritoHyrules/vigilant-tribble/issues/12) | I1 | Done | [PR #30](https://github.com/KiritoHyrules/vigilant-tribble/pull/30) integrado por squash en `8146861` con CI verde e Issue cerrado. Ruta `/?access=real` en `main`; arnés G2 verificado sobre ese commit. |
+| [BE-011](https://github.com/KiritoHyrules/vigilant-tribble/issues/13) | I3 | In progress | Endpoints de asignación y decisión completos en [`feat/cases-continuation`](https://github.com/KiritoHyrules/vigilant-tribble/tree/feat/cases-continuation) (`735c9e5`), ya publicada; bloqueada por grants de política, rebase y la corrección de la migración duplicada. |
+| [BE-009b](https://github.com/KiritoHyrules/vigilant-tribble/issues/14) | I4 | Backlog | Depende de BE-009a y BE-011; BE-008 y el contrato de BE-004 ya están integrados. |
+| [BE-012](https://github.com/KiritoHyrules/vigilant-tribble/issues/15) | I5 | In progress | Simulador de intercambio publicado en [`feat/be-012-exchange-simulator`](https://github.com/KiritoHyrules/vigilant-tribble/tree/feat/be-012-exchange-simulator) (`e69762d`): 3 pruebas focalizadas y 28 unitarias verdes, sin tablas nuevas ni PR. Intentos durables e idempotencia siguen pendientes de BE-009b. |
 | [BE-013](https://github.com/KiritoHyrules/vigilant-tribble/issues/16) | I1 | Backlog | BE-007b y BE-011; BE-009b solo para pendientes documentales. |
-| [BE-014](https://github.com/KiritoHyrules/vigilant-tribble/issues/17) | I5 | Ready | BE-008 y contrato de mantenimiento de BE-005 integrados; mantener autorización por operación. |
+| [BE-014](https://github.com/KiritoHyrules/vigilant-tribble/issues/17) | I5 | In progress | Intervención autenticada publicada en [`feat/be-014-authenticated`](https://github.com/KiritoHyrules/vigilant-tribble/tree/feat/be-014-authenticated) (`981c8ed`): 2 tablas, servicio, política y 14 pruebas focalizadas verdes; sin controller HTTP ni PR. |
 | [BE-015](https://github.com/KiritoHyrules/vigilant-tribble/issues/18) | I1–I5, por módulo | Backlog | Flujo implementado y contrato aprobado por módulo. |
-| [BE-016](https://github.com/KiritoHyrules/vigilant-tribble/issues/19) | I1 e I2 | Backlog | G2 y autorización de proveedor, presupuesto y acceso. |
+| [BE-016](https://github.com/KiritoHyrules/vigilant-tribble/issues/19) | I1 e I2 | In progress | [PR #31](https://github.com/KiritoHyrules/vigilant-tribble/pull/31), `02ed2d7`: Blueprint de Virginia y Neon Free con TLS verificado como configuración objetivo; esquema oficial y guía verificados sin aprovisionar. Próximo: limitar login y medir el contenedor con 0.1 CPU/512 MB; luego verificar el flujo real de despliegue y rollback. |
 
 **G1 acreditado:** scaffold integrado en [PR #20](https://github.com/KiritoHyrules/vigilant-tribble/pull/20), PostgreSQL 17 verificado en una instancia aislada y [contrato de identidad, expediente y auditoría](../contracts/data-foundation-v1.md) ratificado e integrado en [PR #22](https://github.com/KiritoHyrules/vigilant-tribble/pull/22). G1 no sustituye las dependencias específicas de cada tarjeta.
 
+**G2 acreditado en `8146861`:** el arnés `frontend/scripts/test-g2-local.ps1` pasó en Chrome de escritorio (1 prueba, 30.6 s) con Nest y PostgreSQL 17 desechable, cinco migraciones, aislamiento `404`, reinicio, cierre de sesión y cinco eventos `case:read` persistidos. El intento anterior con la secuencia manual alcanzó las migraciones pero agotó el plazo de `/health`; el arnés pasó en puertos de prueba alternativos (`5192`/`3022`), sin cambios de código. El [PR #30](https://github.com/KiritoHyrules/vigilant-tribble/pull/30) usó la excepción temporal autorizada: el mínimo de aprobaciones pasó de 1 a 0 solo durante el squash, con CI intacto; se restauró y verificó la configuración original. BE-016 ([PR #31](https://github.com/KiritoHyrules/vigilant-tribble/pull/31)) no se desplegó.
+
 **Seguimiento de I2:** la auditoría de BE-002 registró 19 alertas moderadas de desarrollo y 0 de producción. No se realizaron actualizaciones adicionales ni se repitieron esas pruebas para consolidar el tablero.
+
+## Redistribución vigente (2026-12-04)
+
+Durante la etapa autónoma, la persona propietaria asume temporalmente la ejecución de todas las tarjetas pendientes. La tabla conserva los responsables de dominio y las referencias para la siguiente transferencia. No se fusiona código incompleto ni se presumen permisos de negocio por la reasignación.
+
+| Responsable | Tarjetas | Rama publicada / referencia | Bloqueo conocido |
+|---|---|---|---|
+| I1 | BE-010, BE-013, coordinación de BE-015 y BE-016 | `8146861` (BE-010 integrado y acreditado), `feat/be-016-render` (PR #31) | BE-013 depende de BE-011; BE-016 no se despliega hasta cumplir sus gates restantes. |
+| I2 | Provisión de cuentas, autorización transversal, conexión de autenticación | — | Matriz de atribución por recurso sin ratificar; no se ratifica por nombre de rol |
+| I3 | BE-003, BE-007b, BE-011 y sus pantallas | `feat/cases-continuation` (`735c9e5`); [borrador #33](https://github.com/KiritoHyrules/vigilant-tribble/pull/33) (`3e7585f`) | Conciliado con `main` (`af7c8e0`), snapshot de `40be75d` preservado. PostgreSQL 17 aislado: siete migraciones TypeORM, rollback y reaplicación de la última; 44 unitarias y 54 e2e verdes. Falta ratificar la fuente de atribución para incorporación y el alcance del supervisor, y acordar las acciones de auditoría pendientes. Sin permisos nuevos ni merge de escrituras. |
+| I4 | BE-009a, BE-009b y pantallas documentales | `feat/be-009a-continuation` (`efabdcd`) | El [contrato documental](../contracts/documentary-cycle-v1.md) deja abiertas la atribución y la visibilidad por actuación (P-05) y el vocabulario y la evidencia mínima (P-06). Separar la persistencia interna de la futura exposición HTTP. |
+| I5 | BE-012, BE-014, lectura autorizada de evidencia y sus pantallas | `feat/be-014-authenticated` (`981c8ed`), `feat/be-012-exchange-simulator` (`e69762d`) | Mantenimiento: evaluar el controller HTTP sobre la política de recurso existente. Intercambio: intentos durables dependen de BE-009b. RF-023: el [contrato de auditoría](../contracts/audit-exchange-operations-v1.md) exige filtrar antes de paginar pero no asigna visibilidad exacta ni DTO; no publicar un listado global con el permiso existente de lectura por ID. |
+
+### Coordinación de migraciones
+
+- Integradas en `main`: DataFoundation, AuditEvidence, LocalAuthentication, CasesIntakeAndIncidences y CaseIncidenceIntegrity (≤ `1795881000000`).
+- Reservas vigentes: BE-014 `1795910400000`; casos `1795920000000` y `1795925000000`; BE-009a `1795930000000`.
+- Próximas libres: I4 ≥ `1795940000000`, I5 ≥ `1795950000000`, I1 ≥ `1795960000000`. No se edita una migración ya integrada.
+- Aviso a I3: `1795925000000` vuelve a crear `uq_case_intake_id_case` y `fk_case_incidence_intake_case`, que `1795881000000` ya creó; quitarlas antes del merge. Al rebasar, conservar `REPEATABLE READ` + `transaction_timestamp()` de `40be75d`.
+- G2 solo depende del recorrido de lectura ya integrado. Las escrituras de casos y los flujos documentales siguen sus propias dependencias de contrato, atribución y auditoría. BE-016 requiere G2 acreditado y sus comprobaciones de despliegue.
+
+### Gates de despliegue (BE-016)
+
+1. BE-010 integrado y G2 repetido sobre `main`: cumplido en `8146861`.
+2. Matriz de autorización ratificada por I2 antes de cuentas operativas.
+3. Límite de login resuelto en el edge o con IP de confianza (hoy el cupo se agrupa por socket loopback).
+4. Respaldos programados y restauración probada en el entorno real.
+5. Migraciones de todos los módulos integradas y probadas desde base vacía.
+6. Origen definitivo cargado en `CORS_ORIGINS`.
 
 ## 1. Decisiones de dirección técnica
 
@@ -75,7 +106,7 @@ Objetivo: acordar un contrato mínimo, tener NestJS arrancable y preparar prueba
 **Done.** El [contrato ratificado](../contracts/data-foundation-v1.md) documenta el esquema, las restricciones compartidas y la evidencia de PostgreSQL aislado. Las dependencias de implementación restantes aparecen en la sección 5.
 
 ### BE-002 — I2 — Inicializar backend y CI (2–3 h; revisor I1)
-**Ready.** Único responsable del scaffold. Crear NestJS dentro de `backend/`, sin inicializar Git anidado. Configurar TypeScript, scripts build/test/lint, `ConfigModule` con validación de variables, prefijo API, `/health`, OpenAPI y TypeORM con conexión por env; deshabilitar sincronización automática. Crear test de health, README y workflow de CI backend con PostgreSQL de prueba cuando corresponda. Definir `CurrentActor` (id y roles) y firma inicial de política de autorización con I3/I4/I5. Usar placeholders que fallen cerrados, nunca autenticación ficticia en endpoints protegidos. PR temprano del esqueleto para desbloquear a otros. **Aceptación:** `npm ci`, `npm run build`, tests y health ejecutados; backend separado; config documentada. **Desbloquea:** BE-006–011. Si falta tiempo, entregar scaffold/health primero y abrir tarjeta para CI/config restante.
+**Done.** Integrado en [PR #20](https://github.com/KiritoHyrules/vigilant-tribble/pull/20) con CI verde; Issue cerrado. La ficha describe el alcance original: único responsable del scaffold. Crear NestJS dentro de `backend/`, sin inicializar Git anidado. Configurar TypeScript, scripts build/test/lint, `ConfigModule` con validación de variables, prefijo API, `/health`, OpenAPI y TypeORM con conexión por env; deshabilitar sincronización automática. Crear test de health, README y workflow de CI backend con PostgreSQL de prueba cuando corresponda. Definir `CurrentActor` (id y roles) y firma inicial de política de autorización con I3/I4/I5. Usar placeholders que fallen cerrados, nunca autenticación ficticia en endpoints protegidos. PR temprano del esqueleto para desbloquear a otros. **Aceptación:** `npm ci`, `npm run build`, tests y health ejecutados; backend separado; config documentada. **Desbloquea:** BE-006–011. Si falta tiempo, entregar scaffold/health primero y abrir tarjeta para CI/config restante.
 
 ### BE-003 — I3 — Contrato de expedientes/asignación (2–3 h; revisor I1)
 **Ready.** Inspeccionar vistas, datos demo, tipos y handlers de expedientes y gestión de responsables del frontend vigente. Mapear operación a UC-01/02 y RF-001–005/025, después UC-03/04 y RF-006/007. Especificar campos requeridos, duplicidad, clasificación, incidencias, responsables por ámbito y acciones de asignación/reasignación. Definir contrato para incorporar, listar/consultar y asignar; enviar a I1 esquema y constraints; a I2 permisos y a I5 eventos. Preparar casos de prueba: duplicidad, clasificación ausente, asignación no autorizada, segundo intento de asignación. No crear otro scaffold ni tablas aisladas. **Aceptación:** contratos y pruebas especificadas con referencias a archivos reales y RF/RN; listo para implementar BE-007.
