@@ -61,6 +61,10 @@ export class EnvironmentVariables {
 
   @Matches(participantIds)
   AUDIT_READER_IDS: string = '';
+
+  /** Fixed result of the in-process exchange simulator (BE-012). */
+  @IsIn(['confirmed', 'timeout', 'error'])
+  EXCHANGE_SIMULATOR_OUTCOME: 'confirmed' | 'timeout' | 'error' = 'confirmed';
 }
 
 export function validateEnv(

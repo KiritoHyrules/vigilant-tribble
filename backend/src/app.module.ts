@@ -7,6 +7,7 @@ import { EnvironmentVariables, validateEnv } from './config/env.validation';
 import { databaseOptions } from './database/database.options';
 import { HealthController } from './health/health.controller';
 import { AuditModule } from './modules/audit/audit.module';
+import { ExchangeModule } from './modules/exchange/exchange.module';
 import { IdentityPersistenceModule } from './modules/auth/identity-persistence.module';
 import { CasePersistenceModule } from './modules/cases/case-persistence.module';
 import { CasesModule } from './modules/cases/cases.module';
@@ -35,6 +36,7 @@ import { CasesModule } from './modules/cases/cases.module';
     IdentityPersistenceModule,
     CasePersistenceModule,
     AuditModule,
+    ExchangeModule,
     CasesModule,
   ],
   controllers: [HealthController],
