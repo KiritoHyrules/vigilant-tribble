@@ -265,6 +265,17 @@ prueba. `/health` alcanzó `200` en 11.2 s y `/?access=real` respondió `200`.
 El muestreo puntual posterior observó **54.97 MiB / 512 MiB**, sin OOM.
 No es una medición de pico ni una prueba de carga, login o TLS del edge de Render.
 
+**Prueba acotada de ingreso y memoria, misma imagen:** en Docker local, con
+0.1 CPU y 512 MiB y PostgreSQL 17 desechable con TLS verificado, `/health`
+respondió en 10.7 s. El endpoint de login devolvió `403` tanto con origen
+ajeno como sin CSRF. Con origen y CSRF válidos, 12 intentos ficticios desde
+un mismo cliente devolvieron `401`; el siguiente devolvió `429` (25.2 s
+para la secuencia). El pico del cgroup fue **115 785 728 bytes (110.4 MiB)**,
+la muestra posterior fue **58.27 MiB** y no hubo OOM. Esto no prueba
+aislamiento entre clientes, carga concurrente sostenida ni TLS del edge.
+No usar `X-Forwarded-For`, `X-Real-IP` ni `Rndr-Id` como clave por cliente sin
+una garantía documentada del proxy de Render y pruebas del límite de confianza.
+
 ## 10. Gates antes del despliegue público
 
 1. **BE-010 integrado**: la ruta real `/?access=real` debe estar en `main` y G2

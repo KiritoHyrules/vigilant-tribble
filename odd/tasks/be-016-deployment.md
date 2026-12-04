@@ -69,6 +69,12 @@ recursos ni se publicaron secretos.
   Windows, con variables privadas fuera del repositorio. El parser de
   PowerShell aceptó los cinco bloques. No se usaron credenciales ni se ejecutó
   ningún comando contra Neon. Sigue pendiente confirmar la versión allí.
+- L12: Prueba local en la imagen `sha256:e10665cede9e0b2792420c75421f22adca8be4ceca357f76e980f50b6d5969de`
+  con 0.1 CPU/512 MiB. PostgreSQL 17 desechable: cinco migraciones con
+  `verify-full`. Health 200 en 10.7 s, origen ajeno y CSRF ausente 403,
+  12 login inválidos 401 y el siguiente 429 en 25.2 s. Pico cgroup
+  115785728 bytes, muestra posterior 58.27 MiB, sin OOM. La cuota por
+  cliente detrás de Render y las pruebas sostenidas siguen pendientes.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
