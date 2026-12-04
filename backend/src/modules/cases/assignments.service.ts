@@ -9,6 +9,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 import { AccessPolicy } from '../../common/security/access-policy';
+import { currentResponsibility } from '../../common/security/case-read-scope';
 import type { CurrentActor } from '../../common/security/current-actor';
 import { AuditService } from '../audit/audit.service';
 import type { CaseScope } from './cases.constants';
@@ -44,6 +45,10 @@ interface RequestRow {
   decided_at: Date | null;
   justification: string | null;
   successor_responsibility_id: string | null;
+}
+
+function reassignmentReadScope(actorParam: '$1' | '$2'): string {
+  return `(rr.requester_id = ${actorParam} OR EXISTS (SELECT 1 FROM responsibility r WHERE r.case_id = rr.case_id AND r.holder_id = ${actorParam} AND ${currentResponsibility('r')}))`;
 }
 
 function mapRequestItem(row: RequestRow): ReassignmentRequestItem {
@@ -102,15 +107,7 @@ export class AssignmentsService {
         throw new NotFoundException('Case not found.');
       }
 
-      const roleRows: { participant_id: string }[] = await tx.query(
-        'SELECT participant_id FROM participant_role WHERE participant_id = $1 AND role_code = $2',
-        [dto.holderId, dto.scope],
-      );
-      if (roleRows.length === 0) {
-        throw new BadRequestException(
-          'Target participant does not hold the required scope role.',
-        );
-      }
+      await this.assertEligibleTargetHolder(tx, dto.holderId, dto.scope);
 
       const existingRows: { id: string }[] = await tx.query(
         'SELECT id FROM responsibility WHERE case_id = $1 AND scope = $2 AND ended_at IS NULL',
@@ -190,12 +187,18 @@ export class AssignmentsService {
         throw new NotFoundException('Case not found.');
       }
 
-      const activeRows: { id: string; holder_id: string }[] = await tx.query(
-        'SELECT id, holder_id FROM responsibility WHERE case_id = $1 AND scope = $2 AND ended_at IS NULL',
+      const activeRows: {
+        id: string;
+        holder_id: string;
+        is_effective: boolean;
+      }[] = await tx.query(
+        `SELECT id, holder_id, (started_at <= clock_timestamp()) AS is_effective
+         FROM responsibility
+         WHERE case_id = $1 AND scope = $2 AND ended_at IS NULL`,
         [caseId, dto.scope],
       );
       const active = activeRows[0];
-      if (!active) {
+      if (!active || active.is_effective !== true) {
         throw new ConflictException(
           'Cannot request reassignment when no current holder exists for this scope.',
         );
@@ -396,15 +399,7 @@ export class AssignmentsService {
 
         if (dto.outcome === 'approved') {
           const newHolderId = dto.newHolderId!;
-          const roleRows: { participant_id: string }[] = await tx.query(
-            'SELECT participant_id FROM participant_role WHERE participant_id = $1 AND role_code = $2',
-            [newHolderId, req.scope],
-          );
-          if (roleRows.length === 0) {
-            throw new BadRequestException(
-              'Target participant does not hold the required scope role.',
-            );
-          }
+          await this.assertEligibleTargetHolder(tx, newHolderId, req.scope);
 
           const occurredAt = await samplePgTimestamp(
             tx,
@@ -657,9 +652,10 @@ export class AssignmentsService {
 
     if (!actor.roles.includes('supervisor')) {
       const p = pushParam(actor.id);
-      conditions.push(
-        `(rr.requester_id = ${p} OR EXISTS (SELECT 1 FROM responsibility sr WHERE sr.case_id = rr.case_id AND sr.holder_id = ${p} AND sr.ended_at IS NULL))`,
-      );
+      if (p !== '$1') {
+        throw new Error('Unexpected scope parameter slot.');
+      }
+      conditions.push(reassignmentReadScope('$1'));
     }
 
     if (query.caseId !== undefined) {
@@ -721,23 +717,17 @@ export class AssignmentsService {
     actor: CurrentActor,
     requestId: string,
   ): Promise<ReassignmentRequestDetailResponse> {
-    const capabilityAllowed = await this.policy.isAllowed({
+    await this.policy.assertAllowed({
       actor,
       action: 'case:read',
       resource: { type: 'case' },
     });
-    if (capabilityAllowed !== true) {
-      throw new ForbiddenException();
-    }
 
     const params: unknown[] = [requestId];
     let scopeSql = '';
     if (!actor.roles.includes('supervisor')) {
       params.push(actor.id);
-      scopeSql = `AND (rr.requester_id = $2 OR EXISTS (
-        SELECT 1 FROM responsibility sr
-        WHERE sr.case_id = rr.case_id AND sr.holder_id = $2 AND sr.ended_at IS NULL
-      ))`;
+      scopeSql = `AND ${reassignmentReadScope('$2')}`;
     }
 
     const rows: RequestRow[] = await this.database.query(
@@ -802,5 +792,25 @@ export class AssignmentsService {
       attemptedById: row.attempted_by_id,
       attemptedAt: new Date(row.attempted_at).toISOString(),
     }));
+  }
+
+  private async assertEligibleTargetHolder(
+    tx: EntityManager,
+    holderId: string,
+    scope: CaseScope,
+  ): Promise<void> {
+    const roleRows: { participant_id: string }[] = await tx.query(
+      `SELECT pr.participant_id
+       FROM participant_role pr
+       LEFT JOIN account a ON a.participant_id = pr.participant_id
+       WHERE pr.participant_id = $1 AND pr.role_code = $2
+         AND (a.id IS NULL OR a.disabled_at IS NULL)`,
+      [holderId, scope],
+    );
+    if (roleRows.length === 0) {
+      throw new BadRequestException(
+        'Target participant does not hold an active required scope role.',
+      );
+    }
   }
 }

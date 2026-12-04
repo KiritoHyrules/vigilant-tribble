@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -318,5 +319,60 @@ describe('CasesService (unit)', () => {
       sourceKey: 'k1',
     });
     expect((await validate(blankRef)).length).toBeGreaterThan(0);
+  });
+
+  it('rejects spaceCode over 80 UTF-8 bytes and propagates 503 if audit persistence fails on incorporation', async () => {
+    const transaction = jest.fn();
+    const service = new CasesService(
+      { transaction } as unknown as DataSource,
+      allowAllPolicy(),
+      {} as AuditService,
+    );
+
+    await expect(
+      service.incorporateCase(actor, {
+        spaceCode: 'é'.repeat(41),
+        originalReference: 'EXP-UTF8-SPACE',
+        sourceKind: 'test_fixture',
+        sourceKey: 'unit-utf8',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(transaction).not.toHaveBeenCalled();
+
+    const pgNow = '2026-11-27T18:03:00.000001Z';
+    const txQuery: QueryMock = jest
+      .fn<Promise<unknown>, [string, unknown[]?]>()
+      .mockResolvedValueOnce([{ code: 'trasu_demo' }])
+      .mockResolvedValueOnce([{ iso: pgNow, strictly_after: true }])
+      .mockResolvedValueOnce([{ id: randomUUID() }])
+      .mockResolvedValueOnce([{ id: randomUUID() }])
+      .mockResolvedValueOnce([{ id: randomUUID() }])
+      .mockResolvedValueOnce([{ id: randomUUID() }]);
+
+    const tx = { query: txQuery } as unknown as EntityManager;
+    const db = {
+      transaction: jest.fn((cb: (em: EntityManager) => Promise<unknown>) =>
+        cb(tx),
+      ),
+    } as unknown as DataSource;
+    const failingAudit = {
+      recordEvent: jest
+        .fn()
+        .mockRejectedValue(new ServiceUnavailableException()),
+    } as unknown as AuditService;
+
+    const auditFailService = new CasesService(
+      db,
+      allowAllPolicy(),
+      failingAudit,
+    );
+    await expect(
+      auditFailService.incorporateCase(actor, {
+        spaceCode: 'trasu_demo',
+        originalReference: 'EXP-AUDIT-FAIL',
+        sourceKind: 'test_fixture',
+        sourceKey: 'unit-audit-fail',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

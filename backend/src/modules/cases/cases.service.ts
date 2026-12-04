@@ -82,6 +82,11 @@ export class CasesService {
       resource: { type: 'intake' },
     });
     assertSourceKindAllowedForEnv(dto.sourceKind);
+    if (Buffer.byteLength(dto.spaceCode, 'utf8') > 80) {
+      throw new BadRequestException(
+        'Identification space code exceeds 80 UTF-8 bytes.',
+      );
+    }
 
     const docs = dto.institutionalDocuments ?? [];
     const seenDocs = new Set<string>();
