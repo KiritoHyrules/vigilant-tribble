@@ -22,22 +22,51 @@ import {
   PanelHeader,
   TextareaField,
 } from "../components/system"
+import {
+  DocumentVersionApiPanel,
+  type SubmittedDocumentVersionProps,
+} from "./DocumentVersionApiPanel"
 
 type Decision = "conform" | "observe"
 
-export function ReviewWorkspace({
-  document,
-  version,
-  task,
-  onBack,
-  onDecide,
-}: {
+type DemoReviewProps = {
   document: ExpedientDocument
   version: DocumentVersion
   task: ReviewTask
   onBack: () => void
   onDecide: (decision: Decision, note: string) => void
-}) {
+}
+
+export function ReviewWorkspace(
+  props: DemoReviewProps | SubmittedDocumentVersionProps,
+) {
+  if ("apiSelection" in props) {
+    return (
+      <DocumentVersionApiPanel
+        {...props}
+        workflow={{
+          activity: "review",
+          sha256: props.sha256,
+          editRevision: props.editRevision,
+        }}
+      />
+    )
+  }
+  return (
+    <DemoReviewWorkspace
+      key={`${props.task.id}/${props.version.id}`}
+      {...props}
+    />
+  )
+}
+
+function DemoReviewWorkspace({
+  document,
+  version,
+  task,
+  onBack,
+  onDecide,
+}: DemoReviewProps) {
   const [note, setNote] = useState("")
   const [error, setError] = useState("")
   const [decision, setDecision] = useState<Decision | null>(null)
@@ -156,8 +185,8 @@ export function ReviewWorkspace({
           {version.observations.length > 0 && (
             <Panel className="detail-section">
               <PanelHeader
-                eyebrow="Antecedentes"
-                title="Observaciones previas"
+                eyebrow={version.id}
+                title="Observaciones de esta versión"
               />
               <div className="observation-list compact">
                 {version.observations.map((observation) => (

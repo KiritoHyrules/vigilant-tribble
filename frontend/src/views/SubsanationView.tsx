@@ -13,6 +13,10 @@ import {
   SelectField,
   TextareaField,
 } from "../components/system"
+import {
+  DocumentVersionApiPanel,
+  type SubmittedDocumentVersionProps,
+} from "./DocumentVersionApiPanel"
 
 export type ObservationAttention = {
   observationId: string
@@ -20,17 +24,42 @@ export type ObservationAttention = {
   note: string
 }
 
-export function SubsanationView({
-  document,
-  version,
-  onCancel,
-  onConfirm,
-}: {
+type DemoSubsanationProps = {
   document: ExpedientDocument
   version: DocumentVersion
   onCancel: () => void
   onConfirm: (fileName: string, attention: ObservationAttention[]) => void
-}) {
+}
+
+export function SubsanationView(
+  props: DemoSubsanationProps | SubmittedDocumentVersionProps,
+) {
+  if ("apiSelection" in props) {
+    return (
+      <DocumentVersionApiPanel
+        {...props}
+        workflow={{
+          activity: "subsanation",
+          sha256: props.sha256,
+          editRevision: props.editRevision,
+        }}
+      />
+    )
+  }
+  return (
+    <DemoSubsanationView
+      key={`${props.document.id}/${props.version.id}`}
+      {...props}
+    />
+  )
+}
+
+function DemoSubsanationView({
+  document,
+  version,
+  onCancel,
+  onConfirm,
+}: DemoSubsanationProps) {
   const [fileName, setFileName] = useState("")
   const [error, setError] = useState("")
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -47,6 +76,9 @@ export function SubsanationView({
     Math.max(...document.versions.map((item) => item.number)) + 1
   }`
   const values = useMemo(() => Object.values(attention), [attention])
+  const partialCount = values.filter(
+    (item) => item.status === "Atención parcial",
+  ).length
 
   const review = () => {
     if (!fileName) {
@@ -240,6 +272,12 @@ export function SubsanationView({
             La nueva versión requerirá revisión y no marcará automáticamente las
             observaciones como conformes.
           </p>
+          {partialCount > 0 && (
+            <p>
+              Observaciones declaradas con atención parcial: {partialCount}.
+              Quedan pendientes.
+            </p>
+          )}
         </div>
       </Dialog>
     </>

@@ -20,6 +20,15 @@ export type DocumentVersionApiProps = {
   onBack: () => void
 }
 
+export type SubmittedDocumentVersionProps = DocumentVersionApiProps & {
+  sha256: string
+  editRevision: number
+}
+
+type Workflow = Pick<SubmittedDocumentVersionProps, "sha256" | "editRevision"> & {
+  activity: "review" | "subsanation"
+}
+
 type Result = { data: Awaited<ReturnType<typeof readDocumentVersion>> } | {
   error: string
 }
@@ -42,10 +51,20 @@ export function DocumentVersionApiPanel({
   apiSelection,
   caseReference,
   onBack,
-}: DocumentVersionApiProps) {
+  workflow,
+}: DocumentVersionApiProps & { workflow?: Workflow }) {
   const { caseId, projectId, versionId } = apiSelection
+  const requireSubmitted = workflow !== undefined
+  const expectedHash = workflow?.sha256
+  const expectedRevision = workflow?.editRevision
+  const title =
+    workflow?.activity === "review"
+      ? "Revisión de versión"
+      : workflow?.activity === "subsanation"
+        ? "Subsanar observaciones"
+        : "Documentos y versiones"
   const [attempt, setAttempt] = useState(0)
-  const key = `${caseId}/${projectId}/${versionId}/${attempt}`
+  const key = `${caseId}/${projectId}/${versionId}/${requireSubmitted}/${expectedHash}/${expectedRevision}/${attempt}`
   const [settled, setSettled] = useState<Settled>()
   const current = settled?.key === key ? settled.result : undefined
 
@@ -56,7 +75,21 @@ export function DocumentVersionApiPanel({
       controller.signal,
     ).then(
       (data) => {
-        if (!controller.signal.aborted) setSettled({ key, result: { data } })
+        if (controller.signal.aborted) return
+        const matches =
+          !requireSubmitted ||
+          (data.submittedAt !== null &&
+            data.sha256 === expectedHash &&
+            data.editRevision === expectedRevision)
+        setSettled({
+          key,
+          result: matches
+            ? { data }
+            : {
+                error:
+                  "La versión sometida no coincide con la referencia esperada.",
+              },
+        })
       },
       (error: unknown) => {
         if (!controller.signal.aborted)
@@ -64,21 +97,29 @@ export function DocumentVersionApiPanel({
       },
     )
     return () => controller.abort()
-  }, [caseId, projectId, versionId, key])
+  }, [
+    caseId,
+    projectId,
+    versionId,
+    requireSubmitted,
+    expectedHash,
+    expectedRevision,
+    key,
+  ])
 
   return (
     <>
-      <Breadcrumbs items={["TRASU", caseReference, "Documentos y versiones"]} />
+      <Breadcrumbs items={["TRASU", caseReference, title]} />
       <Button
         className="back-button"
         icon={<ArrowLeft size={17} />}
         onClick={onBack}
         variant="quiet"
       >
-        Volver al detalle del expediente
+        {workflow ? "Volver" : "Volver al detalle del expediente"}
       </Button>
       <div className="page-title">
-        <Heading level={1}>Documentos y versiones</Heading>
+        <Heading level={1}>{title}</Heading>
         <Button
           icon={<RefreshCw size={16} />}
           onClick={() => setAttempt((value) => value + 1)}
@@ -88,6 +129,13 @@ export function DocumentVersionApiPanel({
           Actualizar
         </Button>
       </div>
+      {workflow && (
+        <Alert tone="info" title="Consulta de solo lectura">
+          {workflow.activity === "review"
+            ? "El registro de decisiones y observaciones aún no está habilitado."
+            : "El registro de una versión subsanada aún no está habilitado."}
+        </Alert>
+      )}
       <Panel className="version-inspector">
         <PanelHeader eyebrow="Versión exacta" title={versionId} />
         {!current ? (
@@ -96,11 +144,9 @@ export function DocumentVersionApiPanel({
             Cargando versión…
           </div>
         ) : "error" in current ? (
-          <div role="alert">
-            <Alert tone="error" title="Consulta no disponible">
-              {current.error}
-            </Alert>
-          </div>
+          <Alert tone="error" title="Consulta no disponible">
+            {current.error}
+          </Alert>
         ) : (
           <>
             <dl className="compact-details">
