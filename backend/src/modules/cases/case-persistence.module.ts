@@ -1,5 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import {
+  CaseIncidence,
+  CaseInstitutionalDocumentRef,
+  CaseIntake,
+} from './case-intake.entity';
 import { CaseRecord, CaseReference, IdentificationSpace } from './case.entity';
 import { Responsibility } from './responsibility.entity';
 
@@ -10,6 +15,9 @@ import { Responsibility } from './responsibility.entity';
       CaseRecord,
       CaseReference,
       Responsibility,
+      CaseIntake,
+      CaseIncidence,
+      CaseInstitutionalDocumentRef,
     ]),
   ],
 })
