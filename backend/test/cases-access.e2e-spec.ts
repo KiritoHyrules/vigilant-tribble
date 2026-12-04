@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -17,7 +18,9 @@ describe('Case reads with production access policy', () => {
   const supervisorId = randomUUID();
   const caseId = randomUUID();
   const outsideId = randomUUID();
+  const outsideIntakeId = randomUUID();
   const space = `cases-${randomUUID()}`;
+  const origin = 'http://127.0.0.1:5173';
 
   async function session(actor: string, role: string): Promise<string> {
     const token = randomBytes(32).toString('base64url');
@@ -51,6 +54,7 @@ describe('Case reads with production access policy', () => {
       imports: [AppModule],
     }).compile();
     app = module.createNestApplication<INestApplication<App>>();
+    app.get(ConfigService).set('CORS_ORIGINS', origin);
     setupApp(app);
     await app.init();
     db = app.get(DataSource);
@@ -75,6 +79,22 @@ describe('Case reads with production access policy', () => {
        VALUES ($1,'analyst',$2,clock_timestamp(),'test_fixture','cases-access')`,
       [caseId, holderId],
     );
+    await db.query(
+      `INSERT INTO case_intake(id,status,space_code,original_reference,case_id,source_kind,source_key)
+       VALUES ($1,'confirmed',$2,'CASE-SCOPE-HIDDEN',$3,'test_fixture','cases-access')`,
+      [outsideIntakeId, space, outsideId],
+    );
+    await db.query(
+      `INSERT INTO case_incidence(case_id,incidence_kind,summary,source_kind,source_key)
+       VALUES ($1,'incomplete_facts','Synthetic incident','test_fixture','cases-access')`,
+      [caseId],
+    );
+    await db.query(
+      `INSERT INTO case_institutional_document_ref
+         (case_id,space_code,external_reference,document_kind,source_kind,source_key)
+       VALUES ($1,$2,'SYNTHETIC-DOC','fixture','test_fixture','cases-access')`,
+      [caseId, space],
+    );
   }, 30_000);
 
   afterAll(async () => {
@@ -98,10 +118,23 @@ describe('Case reads with production access policy', () => {
       .set('Cookie', supervisorCookie)
       .expect(403);
     expect(forbidden.body).not.toHaveProperty('data');
-    await agent
+    const detail = await agent
       .get(`${path}/${caseId}`)
       .set('Cookie', holderCookie)
       .expect(200);
+    expect(detail.body).toMatchObject({
+      id: caseId,
+      incidences: [{ summary: 'Synthetic incident' }],
+      institutionalDocuments: [{ externalReference: 'SYNTHETIC-DOC' }],
+    });
+    await expect(
+      db.query(
+        `SELECT case_id FROM audit_event
+         WHERE actor_id=$1 AND action='case:read' AND kind='read'
+         ORDER BY case_id NULLS FIRST`,
+        [holderId],
+      ),
+    ).resolves.toEqual([{ case_id: null }, { case_id: caseId }]);
     const hidden = await agent
       .get(`${path}/${outsideId}`)
       .set('Cookie', holderCookie)
@@ -118,6 +151,43 @@ describe('Case reads with production access policy', () => {
       statusCode: 404,
       message: 'Case not found.',
     });
+  });
+
+  it('rejects cross-case incidence links and denies case writes without attribution', async () => {
+    await expect(
+      db.query(
+        `INSERT INTO case_incidence(case_id,intake_id,incidence_kind,summary,source_kind,source_key)
+         VALUES ($1,$2,'incomplete_facts','Wrong case','test_fixture','cases-access')`,
+        [caseId, outsideIntakeId],
+      ),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'fk_case_incidence_intake_case',
+    });
+    const agent = request(app.getHttpServer());
+    const provenance = { sourceKind: 'test_fixture', sourceKey: 'denied' };
+    for (const [path, body] of [
+      [
+        '/api/v1/cases/incorporate',
+        { ...provenance, spaceCode: space, originalReference: 'DENIED' },
+      ],
+      [
+        `/api/v1/cases/${caseId}/assignments`,
+        { ...provenance, holderId, scope: 'analyst' },
+      ],
+      [
+        `/api/v1/cases/${caseId}/reassignment-requests`,
+        { ...provenance, scope: 'analyst', reason: 'Synthetic request' },
+      ],
+    ] as const) {
+      await agent
+        .post(path)
+        .set('Cookie', supervisorCookie)
+        .set('Origin', origin)
+        .set('X-TRASU-CSRF', '1')
+        .send(body)
+        .expect(403);
+    }
   });
 
   it('returns no case data if mandatory audit cannot be persisted', async () => {
@@ -141,6 +211,110 @@ describe('Case reads with production access policy', () => {
     } finally {
       probe.mockRestore();
     }
+  });
+
+  it('excludes future responsibilities from current holders, filters and readiness', async () => {
+    const vocal = randomUUID();
+    const vocalCookie = await session(vocal, 'vocal');
+    await db.query(
+      "UPDATE case_record SET classification_code='ordinary' WHERE id=$1",
+      [caseId],
+    );
+    await db.query(
+      `INSERT INTO responsibility(case_id,scope,holder_id,started_at,source_kind,source_key)
+       VALUES ($1,'vocal',$2,clock_timestamp()+interval '1 day','test_fixture','cases-access')`,
+      [caseId, vocal],
+    );
+
+    const agent = request(app.getHttpServer());
+    const path = '/api/v1/cases';
+    const expected = {
+      id: caseId,
+      currentHolders: [{ participantId: holderId }],
+      readiness: { ordinaryAnalysisReady: false, missingScopes: ['vocal'] },
+    };
+    const detail = await agent
+      .get(`${path}/${caseId}`)
+      .set('Cookie', holderCookie)
+      .expect(200);
+    expect(detail.body).toMatchObject(expected);
+    const { responsibilityHistory } = detail.body as {
+      responsibilityHistory: { holderId: string }[];
+    };
+    expect(responsibilityHistory.map((item) => item.holderId)).toContain(vocal);
+
+    const unassigned = await agent
+      .get(path)
+      .query({ spaceCode: space, unassigned: true })
+      .set('Cookie', holderCookie)
+      .expect(200);
+    expect(unassigned.body).toMatchObject({ total: 1, data: [expected] });
+    for (const query of [{ holderId: vocal }, { unassigned: false }]) {
+      const excluded = await agent
+        .get(path)
+        .query({ ...query, spaceCode: space })
+        .set('Cookie', holderCookie)
+        .expect(200);
+      expect(excluded.body).toMatchObject({ total: 0, data: [] });
+    }
+    await agent.get(`${path}/${caseId}`).set('Cookie', vocalCookie).expect(404);
+  });
+
+  it('keeps the total and page consistent as a responsibility becomes effective', async () => {
+    const pendingCase = randomUUID();
+    await db.query('INSERT INTO case_record(id) VALUES ($1)', [pendingCase]);
+    await db.query(
+      `INSERT INTO case_reference(case_id,space_code,original_reference,is_primary,source_kind,source_key)
+       VALUES ($1,$2,'CASE-PAGE-BOUNDARY',true,'test_fixture','cases-access')`,
+      [pendingCase, space],
+    );
+    await db.query(
+      `INSERT INTO responsibility(case_id,scope,holder_id,started_at,source_kind,source_key)
+       VALUES ($1,'analyst',$2,clock_timestamp()+interval '1 day','test_fixture','cases-access')`,
+      [pendingCase, holderId],
+    );
+
+    const original = db.query.bind(db);
+    let intercepted = false;
+    const probe = jest
+      .spyOn(db, 'query')
+      .mockImplementation(async (sql, params, runner) => {
+        if (
+          !runner ||
+          !sql.startsWith('SELECT COUNT(*)::text AS total FROM case_record c')
+        ) {
+          return original<unknown>(sql, params, runner);
+        }
+        intercepted = true;
+        await original(
+          `UPDATE responsibility SET started_at=clock_timestamp()+interval '750 milliseconds'
+         WHERE case_id=$1 AND holder_id=$2`,
+          [pendingCase, holderId],
+          runner,
+        );
+        const count = await original<unknown>(sql, params, runner);
+        await original(
+          `SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM started_at - clock_timestamp()) + 0.05))
+         FROM responsibility WHERE case_id=$1 AND holder_id=$2`,
+          [pendingCase, holderId],
+          runner,
+        );
+        return count;
+      });
+    const page = () =>
+      request(app.getHttpServer())
+        .get('/api/v1/cases')
+        .query({ spaceCode: space, reference: 'CASE-PAGE-BOUNDARY', limit: 1 })
+        .set('Cookie', holderCookie);
+    try {
+      const response = await page().expect(200);
+      expect(intercepted).toBe(true);
+      expect(response.body).toMatchObject({ total: 0, data: [] });
+    } finally {
+      probe.mockRestore();
+    }
+    const next = await page().expect(200);
+    expect(next.body).toMatchObject({ total: 1, data: [{ id: pendingCase }] });
   });
 
   it('does not borrow a second pool connection while auditing case reads', async () => {

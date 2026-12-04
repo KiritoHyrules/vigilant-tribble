@@ -7,7 +7,10 @@ import {
 import { randomUUID } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 import { AccessPolicy } from '../../common/security/access-policy';
-import { caseReadScope } from '../../common/security/case-read-scope';
+import {
+  caseReadScope,
+  currentResponsibility,
+} from '../../common/security/case-read-scope';
 import type { CurrentActor } from '../../common/security/current-actor';
 import { AuditService } from '../audit/audit.service';
 import { CASE_SCOPES, type CaseScope } from './cases.constants';
@@ -444,7 +447,9 @@ export class CasesService {
         occurredAt: new Date(),
       },
       async (tx) => {
-        const conditions = [caseReadScope('c.id', '$1')];
+        // Keep the total, page and holder hydration on one snapshot and clock.
+        await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        const conditions = [caseReadScope('c.id', '$1', 'transaction')];
         const params: unknown[] = [actor.id];
         const pushParam = (val: unknown): string => {
           params.push(val);
@@ -468,17 +473,17 @@ export class CasesService {
         if (query.holderId !== undefined) {
           const p = pushParam(query.holderId);
           conditions.push(
-            `EXISTS (SELECT 1 FROM responsibility hr WHERE hr.case_id = c.id AND hr.holder_id = ${p} AND hr.ended_at IS NULL)`,
+            `EXISTS (SELECT 1 FROM responsibility hr WHERE hr.case_id = c.id AND hr.holder_id = ${p} AND ${currentResponsibility('hr', 'transaction')})`,
           );
         }
 
         if (query.unassigned === true) {
           conditions.push(
-            `(SELECT COUNT(*) FROM responsibility ur WHERE ur.case_id = c.id AND ur.ended_at IS NULL) < 2`,
+            `(SELECT COUNT(*) FROM responsibility ur WHERE ur.case_id = c.id AND ${currentResponsibility('ur', 'transaction')}) < 2`,
           );
         } else if (query.unassigned === false) {
           conditions.push(
-            `(SELECT COUNT(*) FROM responsibility ur WHERE ur.case_id = c.id AND ur.ended_at IS NULL) = 2`,
+            `(SELECT COUNT(*) FROM responsibility ur WHERE ur.case_id = c.id AND ${currentResponsibility('ur', 'transaction')}) = 2`,
           );
         }
 
@@ -565,7 +570,7 @@ export class CasesService {
       `SELECT r.case_id, r.holder_id AS participant_id, p.display_name, r.scope, r.started_at
        FROM responsibility r
        JOIN participant p ON p.id = r.holder_id
-       WHERE r.case_id = ANY($1::uuid[]) AND r.ended_at IS NULL
+       WHERE r.case_id = ANY($1::uuid[]) AND ${currentResponsibility('r', 'transaction')}
        ORDER BY r.scope ASC`,
       [caseIds],
     );
@@ -677,8 +682,10 @@ export class CasesService {
           holder_name: string;
           started_at: Date;
           ended_at: Date | null;
+          is_current: boolean;
         }[] = await tx.query(
-          `SELECT r.id, r.scope, r.holder_id, p.display_name AS holder_name, r.started_at, r.ended_at
+          `SELECT r.id, r.scope, r.holder_id, p.display_name AS holder_name,
+                  r.started_at, r.ended_at, (${currentResponsibility('r')}) AS is_current
            FROM responsibility r
            JOIN participant p ON p.id = r.holder_id
            WHERE r.case_id = $1
@@ -736,7 +743,7 @@ export class CasesService {
           }));
 
         const currentHolders: HolderResponse[] = historyRows
-          .filter((h) => h.ended_at === null)
+          .filter((h) => h.is_current)
           .map((h) => ({
             participantId: h.holder_id,
             displayName: h.holder_name,
