@@ -53,6 +53,25 @@ type Pending = Readonly<{
 
 type PriorApproval = Readonly<{ task: Pending; act: ReviewAct }>;
 
+/** T05 depends on the exact pending task, not on how the Vocal will receive it. */
+export function approvePriorDocumentReview(
+  pending: Readonly<{ versionId: string; task: Pending }> | null,
+  target: Readonly<{ versionId: string; reviewId: string }>,
+  act: ReviewAct,
+): PriorApproval {
+  if (
+    !pending ||
+    pending.versionId !== target.versionId ||
+    pending.task.reviewId !== target.reviewId ||
+    pending.task.assigneeId !== act.actorId
+  ) {
+    throw new ConflictException('Review is not available.');
+  }
+  if (pending.task.stage !== 'reviewer')
+    throw new ConflictException('Incompatible review decision.');
+  return { task: pending.task, act };
+}
+
 type Submission = Readonly<{
   version: ReviewVersion;
   route: ReviewRoute;
@@ -177,8 +196,16 @@ export function decideDocumentReview(
     throw new ConflictException('Review is not available.');
   }
   const { task, prior, ...submission } = state;
-  if (decision.kind === 'approve-prior' && task.stage === 'reviewer') {
-    return { ...submission, status: 'vocal-enabled', prior: { task, act } };
+  if (decision.kind === 'approve-prior') {
+    return {
+      ...submission,
+      status: 'vocal-enabled',
+      prior: approvePriorDocumentReview(
+        { versionId: state.version.id, task },
+        target,
+        act,
+      ),
+    };
   }
   if (decision.kind === 'conform-internally' && task.stage === 'vocal') {
     return {
