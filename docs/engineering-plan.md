@@ -20,7 +20,7 @@ Estado verificado el 2026-12-04: **7 Done, 7 In progress, 1 Ready, 3 Backlog**. 
 | [BE-007b](https://github.com/KiritoHyrules/vigilant-tribble/issues/9) | I3 | In progress | Consulta autorizada integrada en [PR #29](https://github.com/KiritoHyrules/vigilant-tribble/pull/29) (`c632adc`): alcance por atribución vigente, ocultación `404` y auditoría de lectura. Incorporación pendiente de la regla de atribución por expediente. |
 | [BE-008](https://github.com/KiritoHyrules/vigilant-tribble/issues/10) | I1 (temporal; antes I5) | Done | Migración y servicio de auditoría incorporados por el PR que cierra el Issue #10; consumo HTTP de identidad y expedientes en las tarjetas respectivas. |
 | [BE-009a](https://github.com/KiritoHyrules/vigilant-tribble/issues/11) | I4 | In progress | Persistencia exacta de proyecto y versión (2 tablas, servicio, inmutabilidad, rollback) en [`feat/be-009a-continuation`](https://github.com/KiritoHyrules/vigilant-tribble/tree/feat/be-009a-continuation) (`efabdcd`), ya publicada; PR por abrir. Rutas protegidas bloqueadas por P-05/P-06; migración `1795930000000` reservada. |
-| [BE-010](https://github.com/KiritoHyrules/vigilant-tribble/issues/12) | I1, con I2/I3 | In progress | Publicado en [PR #30](https://github.com/KiritoHyrules/vigilant-tribble/pull/30) (`feat/be-010-g2`, `69c8433`) con CI verde y revisión pendiente: ruta real `/?access=real`, proxy de desarrollo contenido y arnés aislado. La corrida posterior al arreglo verificó 5 migraciones, walkthrough Chrome/PostgreSQL 17 con reinicio y 5 eventos `case:read` persistidos; typecheck, build y 3 pruebas focalizadas verdes. Done solo tras integrar y repetir sobre `main`. |
+| [BE-010](https://github.com/KiritoHyrules/vigilant-tribble/issues/12) | I1 | In progress | [PR #30](https://github.com/KiritoHyrules/vigilant-tribble/pull/30) integrado por squash en `8146861` con CI verde e Issue cerrado. Ruta `/?access=real` disponible en `main`; falta registrar el arnés G2 sobre el commit integrado antes de acreditar el gate. |
 | [BE-011](https://github.com/KiritoHyrules/vigilant-tribble/issues/13) | I3 | In progress | Endpoints de asignación y decisión completos en [`feat/cases-continuation`](https://github.com/KiritoHyrules/vigilant-tribble/tree/feat/cases-continuation) (`735c9e5`), ya publicada; bloqueada por grants de política, rebase y la corrección de la migración duplicada. |
 | [BE-009b](https://github.com/KiritoHyrules/vigilant-tribble/issues/14) | I4 | Backlog | Depende de BE-009a y BE-011; BE-008 y el contrato de BE-004 ya están integrados. |
 | [BE-012](https://github.com/KiritoHyrules/vigilant-tribble/issues/15) | I5 | In progress | Simulador de intercambio publicado en [`feat/be-012-exchange-simulator`](https://github.com/KiritoHyrules/vigilant-tribble/tree/feat/be-012-exchange-simulator) (`e69762d`): 3 pruebas focalizadas y 28 unitarias verdes, sin tablas nuevas ni PR. Intentos durables e idempotencia siguen pendientes de BE-009b. |
@@ -31,21 +31,21 @@ Estado verificado el 2026-12-04: **7 Done, 7 In progress, 1 Ready, 3 Backlog**. 
 
 **G1 acreditado:** scaffold integrado en [PR #20](https://github.com/KiritoHyrules/vigilant-tribble/pull/20), PostgreSQL 17 verificado en una instancia aislada y [contrato de identidad, expediente y auditoría](../contracts/data-foundation-v1.md) ratificado e integrado en [PR #22](https://github.com/KiritoHyrules/vigilant-tribble/pull/22). G1 no sustituye las dependencias específicas de cada tarjeta.
 
-**G2 técnicamente verificado, no acreditado como entrega:** la consulta autenticada de expedientes está integrada en `main` ([PR #29](https://github.com/KiritoHyrules/vigilant-tribble/pull/29)) sobre cinco migraciones versionadas. El candidato de BE-010 está publicado en [PR #30](https://github.com/KiritoHyrules/vigilant-tribble/pull/30) con CI verde y su corrida real posterior al arreglo del proxy pasó: 5 migraciones en base vacía, Chrome contra Nest y PostgreSQL 17, reinicio, ocultación `404`, logout y 5 eventos de auditoría persistidos. Falta aprobación, integración y repetir la corrida sobre el commit de `main`; hasta entonces G2 no está acreditado. BE-016 está preparado en [PR #31](https://github.com/KiritoHyrules/vigilant-tribble/pull/31) pero no desplegado.
+**G2 integrado, acreditación pendiente:** `main` contiene las lecturas autenticadas ([PR #29](https://github.com/KiritoHyrules/vigilant-tribble/pull/29)) y la ruta real de BE-010 ([PR #30](https://github.com/KiritoHyrules/vigilant-tribble/pull/30), `8146861`). Se usó la excepción temporal autorizada por el propietario: únicamente el mínimo de aprobaciones pasó de 1 a 0 durante el squash; no se omitió CI y la configuración original se restauró y verificó. La prueba del candidato permanece en [el registro de G2](../odd/tasks/be-010-g2.md); falta registrar el resultado en el commit integrado. BE-016 ([PR #31](https://github.com/KiritoHyrules/vigilant-tribble/pull/31)) no se desplegó.
 
 **Seguimiento de I2:** la auditoría de BE-002 registró 19 alertas moderadas de desarrollo y 0 de producción. No se realizaron actualizaciones adicionales ni se repitieron esas pruebas para consolidar el tablero.
 
 ## Redistribución vigente (2026-12-04)
 
-Cada integrante retoma su rama publicada. No se fusiona código incompleto y no se reasigna trabajo ya verificado.
+Durante la etapa autónoma, la persona propietaria asume temporalmente la ejecución de todas las tarjetas pendientes. La tabla conserva los responsables de dominio y las referencias para la siguiente transferencia. No se fusiona código incompleto ni se presumen permisos de negocio por la reasignación.
 
 | Responsable | Tarjetas | Rama publicada / referencia | Bloqueo conocido |
 |---|---|---|---|
-| I1 | BE-010, BE-013, coordinación de BE-015 y BE-016 | `feat/be-010-g2` (`69c8433`), `feat/be-016-render` (`5f1c665`) | PR #30 y #31 esperan revisión; BE-013 depende de BE-011; BE-016 no se despliega hasta los gates |
+| I1 | BE-010, BE-013, coordinación de BE-015 y BE-016 | `8146861` (BE-010 integrado), `feat/be-016-render` (PR #31) | Registrar G2 sobre `main`; BE-013 depende de BE-011; BE-016 no se despliega hasta cumplir los gates |
 | I2 | Provisión de cuentas, autorización transversal, conexión de autenticación | — | Matriz de atribución por recurso sin ratificar; no se ratifica por nombre de rol |
-| I3 | BE-003, BE-007b, BE-011 y sus pantallas | `feat/cases-continuation` (`735c9e5`) | PR #27 obsoleto y en conflicto; migración duplicada; preservar el snapshot de `40be75d` |
-| I4 | BE-009a, BE-009b y pantallas documentales | `feat/be-009a-continuation` (`efabdcd`) | P-05/P-06; PR por abrir |
-| I5 | BE-012, BE-014, lectura autorizada de evidencia y sus pantallas | `feat/be-014-authenticated` (`981c8ed`), `feat/be-012-exchange-simulator` (`e69762d`) | Falta controller HTTP; intentos durables dependen de BE-009b |
+| I3 | BE-003, BE-007b, BE-011 y sus pantallas | `feat/cases-continuation` (`735c9e5`) | Conciliar desde `feat/cases-integration` sin reescribir la rama original; mantener lecturas de `main`, deduplicar la migración y validar en PostgreSQL aislado. Escrituras denegadas hasta acreditar la atribución por recurso. |
+| I4 | BE-009a, BE-009b y pantallas documentales | `feat/be-009a-continuation` (`efabdcd`) | El [contrato documental](../contracts/documentary-cycle-v1.md) deja abiertas la atribución y la visibilidad por actuación (P-05) y el vocabulario y la evidencia mínima (P-06). Separar la persistencia interna de la futura exposición HTTP. |
+| I5 | BE-012, BE-014, lectura autorizada de evidencia y sus pantallas | `feat/be-014-authenticated` (`981c8ed`), `feat/be-012-exchange-simulator` (`e69762d`) | Mantenimiento: evaluar el controller HTTP sobre la política de recurso existente. Intercambio: intentos durables dependen de BE-009b. RF-023: el [contrato de auditoría](../contracts/audit-exchange-operations-v1.md) exige filtrar antes de paginar pero no asigna visibilidad exacta ni DTO; no publicar un listado global con el permiso existente de lectura por ID. |
 
 ### Coordinación de migraciones
 
@@ -53,7 +53,7 @@ Cada integrante retoma su rama publicada. No se fusiona código incompleto y no 
 - Reservas vigentes: BE-014 `1795910400000`; casos `1795920000000` y `1795925000000`; BE-009a `1795930000000`.
 - Próximas libres: I4 ≥ `1795940000000`, I5 ≥ `1795950000000`, I1 ≥ `1795960000000`. No se edita una migración ya integrada.
 - Aviso a I3: `1795925000000` vuelve a crear `uq_case_intake_id_case` y `fk_case_incidence_intake_case`, que `1795881000000` ya creó; quitarlas antes del merge. Al rebasar, conservar `REPEATABLE READ` + `transaction_timestamp()` de `40be75d`.
-- Orden de integración previsto: I3 (casos) → I2 (política) → I4 (009a) → I5 (014) → I1 (G2/despliegue).
+- G2 solo depende del recorrido de lectura ya integrado. Las escrituras de casos y los flujos documentales siguen sus propias dependencias de contrato, atribución y auditoría. BE-016 requiere G2 acreditado y sus comprobaciones de despliegue.
 
 ### Gates de despliegue (BE-016)
 
