@@ -5,13 +5,17 @@ import { AccessView } from "./views/AccessView"
 import { PublicHome } from "./views/PublicHome"
 import { CaseApiWorkspace } from "./views/CaseApiWorkspace"
 import { OperationsApiWorkspace } from "./views/OperationsApiWorkspace"
+import { EvidenceApiWorkspace } from "./views/EvidenceApiWorkspace"
 import "./portal.css"
 import "./workspace.css"
 
 export default function Portal() {
   const params = new URLSearchParams(window.location.search)
   if (params.get("access") === "real") {
-    return params.get("area") === "operations" ? <OperationsApiWorkspace /> : <CaseApiWorkspace />
+    const area = params.get("area")
+    if (area === "operations") return <OperationsApiWorkspace />
+    if (area === "evidence") return <EvidenceApiWorkspace />
+    return <CaseApiWorkspace />
   }
   return <DemoPortal />
 }
