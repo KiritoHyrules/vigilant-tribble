@@ -118,3 +118,30 @@ inicio local ni de la subida del código a GitHub.
 Dependencias, compilaciones, resultados de pruebas, archivos de entorno y
 evidencias locales de `.impeccable/` quedan fuera de Git. Las capturas citadas
 en documentos históricos pueden no estar incluidas en el repositorio.
+# Real case reads (BE-010)
+
+Open `/?access=real` for server sign-in, case reference search, and read-only
+detail. Existing demo accounts and actions remain separate; they do not provide
+backend access. The browser keeps no password or session token in local storage.
+
+The browser uses same-origin `/api/v1/`. In development, setting
+`TRASU_DEV_API_PORT` to the local Nest port enables the Vite proxy and binds
+Vite to `127.0.0.1`. The backend's development-only HTTP session policy also
+requires `AUTH_ALLOW_LOCAL_HTTP=true` and the exact frontend origin in
+`CORS_ORIGINS`. Do not use this configuration in production; serve the UI and
+API over the same HTTPS origin instead.
+
+For the isolated Chrome/PostgreSQL walkthrough on Windows, install the locked
+frontend and backend dependencies with Node 24, and have Chrome and the local
+`postgres:17` Docker image available. Where your local PowerShell policy permits
+scripts, run from the repository root:
+
+```powershell
+.\frontend\scripts\test-g2-local.ps1
+```
+
+The harness creates a disposable loopback database with synthetic data, stops
+and restarts Nest without restarting the database, and checks persisted audit
+events. It does not use the persistent development database or a public demo
+account. The ordinary frontend suite skips this infrastructure-dependent test
+unless explicitly enabled by the harness.
