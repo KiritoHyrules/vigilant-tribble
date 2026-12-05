@@ -1,11 +1,12 @@
 import { execFile, type ExecFileException } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { promisify } from 'node:util';
 import {
   BadRequestException,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 
@@ -35,6 +36,8 @@ export async function validatedPdfSnapshot(
 }
 
 const exec = promisify(execFile);
+const logger = new Logger('QpdfDocumentValidator');
+let validationInProgress = false;
 const unavailable = () =>
   new ServiceUnavailableException('PDF validation unavailable.');
 
@@ -48,13 +51,19 @@ async function qpdfExit(
 
   let exit = 0;
   try {
-    await exec(executable, args, {
+    const execution = exec(executable, args, {
       env: { LC_ALL: 'C', SystemRoot: process.env.SystemRoot },
       timeout: remaining,
       killSignal: 'SIGKILL',
       maxBuffer: 64 * 1024,
       windowsHide: true,
     });
+    // The exec callback can fail early (e.g. if killing the child throws).
+    // Do not clean up the file or release the slot until the child has closed.
+    const closed = new Promise<void>((resolve) => {
+      execution.child.once('close', () => resolve());
+    });
+    await execution.finally(() => closed);
   } catch (error) {
     const { code, killed, signal, stderr } = error as ExecFileException & {
       stderr?: string;
@@ -81,32 +90,50 @@ export class QpdfDocumentValidator extends DocumentPdfValidator {
   }
 
   async assertStructure(bytes: Buffer): Promise<void> {
-    let directory: string | undefined;
+    if (bytes.length === 0 || bytes.length > maxDocumentPdfBytes) {
+      throw new BadRequestException('Expected a PDF within the 10 MiB limit.');
+    }
+    if (validationInProgress) throw unavailable();
+    validationInProgress = true;
     try {
-      directory = await mkdtemp(join(tmpdir(), 'trasu-pdf-'));
+      // An existing slot may belong to another process or a failed cleanup.
+      // Exclusive mkdir fails closed in both cases, including after a restart.
+      const directory = join(tmpdir(), 'trasu-qpdf-validation');
       const path = join(directory, 'input.pdf');
-      await writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
-      const deadline = performance.now() + 5_000;
-      const encryption = await qpdfExit(
-        this.executable,
-        ['--is-encrypted', path],
-        deadline,
-      );
-      if (encryption === 0) {
-        throw new BadRequestException('Encrypted PDFs are not accepted.');
-      }
-      // Exit 2 can also mean that qpdf could not read the file. Never accept on it.
-      if (encryption !== 2) throw unavailable();
+      await mkdir(directory, { mode: 0o700 });
+      try {
+        await writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
+        const deadline = performance.now() + 5_000;
+        const encryption = await qpdfExit(
+          this.executable,
+          ['--is-encrypted', path],
+          deadline,
+        );
+        if (encryption === 0) {
+          throw new BadRequestException('Encrypted PDFs are not accepted.');
+        }
+        // Exit 2 can also mean that qpdf could not read the file. Never accept on it.
+        if (encryption !== 2) throw unavailable();
 
-      const structure = await qpdfExit(
-        this.executable,
-        ['--suppress-recovery', '--check', path],
-        deadline,
-      );
-      if (structure === 2 || structure === 3) {
-        throw new BadRequestException('PDF structure was not accepted.');
+        const structure = await qpdfExit(
+          this.executable,
+          ['--suppress-recovery', '--check', path],
+          deadline,
+        );
+        if (structure === 2 || structure === 3) {
+          throw new BadRequestException('PDF structure was not accepted.');
+        }
+        if (structure !== 0) throw unavailable();
+      } finally {
+        try {
+          await rm(path, { force: true });
+          await rmdir(directory);
+        } catch {
+          logger.warn(
+            'PDF temporary storage cleanup failed; slot unavailable.',
+          );
+        }
       }
-      if (structure !== 0) throw unavailable();
     } catch (error) {
       if (
         error instanceof BadRequestException ||
@@ -116,11 +143,7 @@ export class QpdfDocumentValidator extends DocumentPdfValidator {
       }
       throw unavailable();
     } finally {
-      if (directory) {
-        await rm(directory, { recursive: true, force: true }).catch(() => {
-          throw unavailable();
-        });
-      }
+      validationInProgress = false;
     }
   }
 }

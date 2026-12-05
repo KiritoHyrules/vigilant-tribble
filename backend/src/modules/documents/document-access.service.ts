@@ -55,7 +55,7 @@ export class DocumentAccessService {
     return this.execute(
       actor,
       { operation: 'read', caseId, projectId, versionId },
-      (tx) => this.documents.readExact(projectId, versionId, tx, caseId),
+      (tx) => this.documents.readExact(caseId, projectId, versionId, tx),
     );
   }
 
