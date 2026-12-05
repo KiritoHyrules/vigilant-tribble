@@ -22,6 +22,21 @@ type Coverage = Readonly<{
   aspectIds: readonly string[];
 }>;
 
+export type SubsanationTrace = Readonly<{
+  caseId: string;
+  projectId: string;
+  sourceReviewId: string;
+  sourceVersionId: string;
+  sourceEditRevision: number;
+  sourceSha256: string;
+  successorVersionId: string;
+  successorEditRevision: number;
+  successorSha256: string;
+  status: 'registered';
+  links: readonly Coverage[];
+  pending: readonly Pick<Coverage, 'observationId' | 'aspectIds'>[];
+}>;
+
 /** P-02 port: verify a change of the successor addresses an exact source aspect. */
 export interface DocumentChangeEvidence {
   verifiesChange(
@@ -40,7 +55,7 @@ export function registerSubsanationTrace(
   successor: ReviewVersion,
   declared: readonly AttentionInput[],
   evidence: DocumentChangeEvidence,
-) {
+): SubsanationTrace {
   const source = reviewed.version;
   if (reviewed.status !== 'observed')
     throw new ConflictException('Source version is not observed.');
@@ -53,24 +68,26 @@ export function registerSubsanationTrace(
   ) {
     throw new BadRequestException('Invalid successor snapshot.');
   }
-  const byObservation = new Map(
-    reviewed.observations.map((item) => [item.id, item]),
-  );
   const visited = new Set<string>();
   const links: Coverage[] = [];
   if (!declared.length)
     throw new BadRequestException('Subsanation evidence is required.');
-  const remaining = new Map(
-    reviewed.observations.map((item) => [item.id, [...item.aspectIds]]),
-  );
+  const byObservation = new Map<string, Observation>();
+  const remaining = new Map<string, readonly string[]>();
+  for (const observation of reviewed.observations) {
+    if (
+      observation.versionId !== source.id ||
+      observation.reviewId !== reviewed.task.reviewId ||
+      byObservation.has(observation.id)
+    ) {
+      throw new BadRequestException('Invalid observation for subsanation.');
+    }
+    byObservation.set(observation.id, observation);
+    remaining.set(observation.id, [...observation.aspectIds]);
+  }
   for (const item of declared) {
     const observation = byObservation.get(item.observationId);
-    if (
-      !observation ||
-      observation.versionId !== source.id ||
-      visited.has(observation.id) ||
-      !item.changes.length
-    ) {
+    if (!observation || visited.has(observation.id) || !item.changes.length) {
       throw new BadRequestException('Invalid observation for subsanation.');
     }
     visited.add(observation.id);
@@ -118,11 +135,16 @@ export function registerSubsanationTrace(
     remaining.set(observation.id, pending);
   }
   return {
+    caseId: source.caseId,
+    projectId: source.projectId,
+    sourceReviewId: reviewed.task.reviewId,
     sourceVersionId: source.id,
+    sourceEditRevision: source.editRevision,
+    sourceSha256: source.sha256,
     successorVersionId: successor.id,
     successorSha256: successor.sha256,
     successorEditRevision: successor.editRevision,
-    status: 'registered' as const,
+    status: 'registered',
     links,
     pending: Array.from(remaining, ([observationId, aspectIds]) => ({
       observationId,
@@ -131,8 +153,7 @@ export function registerSubsanationTrace(
   };
 }
 
-export type SubsanationTrace = ReturnType<typeof registerSubsanationTrace>;
-
+/** Filter the same map in either direction, within one exact lineage. */
 export function findTraceLinks(
   trace: SubsanationTrace,
   target: { observationId: string } | { changeId: string },

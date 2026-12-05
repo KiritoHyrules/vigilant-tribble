@@ -221,6 +221,105 @@ describe('BE-009b documentary review rules', () => {
     },
   ] as const;
 
+  it('scopes the evidenced map to exact snapshots and keeps unlinked observations pending after prior approval', () => {
+    const enabled = decideDocumentReview(
+      submit(),
+      reviewerTask,
+      reviewer,
+      { kind: 'approve-prior' },
+      anchors,
+    );
+    const source = decideDocumentReview(
+      openVocalReview(enabled, v1.id, remit),
+      vocalTask,
+      vocal,
+      {
+        kind: 'observe',
+        observations: [
+          observation,
+          { ...observation, id: 'o2', aspectIds: ['fact'] },
+          { ...observation, id: 'o3' },
+        ],
+      },
+      anchors,
+    );
+    const verifiesChange = jest.fn(changes.verifiesChange);
+    const trace = registerSubsanationTrace(
+      source,
+      v2,
+      [...partial, { ...partial[0], observationId: 'o2', attention: 'total' }],
+      { verifiesChange },
+    );
+
+    expect(trace).toMatchObject({
+      caseId: v1.caseId,
+      projectId: v1.projectId,
+      sourceReviewId: vocalTask.reviewId,
+      sourceVersionId: v1.id,
+      sourceEditRevision: v1.editRevision,
+      sourceSha256: v1.sha256,
+      successorVersionId: v2.id,
+      successorEditRevision: v2.editRevision,
+      successorSha256: v2.sha256,
+      status: 'registered',
+      pending: [
+        { observationId: 'o1', aspectIds: ['reason'] },
+        { observationId: 'o3', aspectIds: ['fact', 'reason'] },
+      ],
+    });
+    expect(verifiesChange).toHaveBeenCalledTimes(2);
+    expect(verifiesChange).toHaveBeenCalledWith({
+      source: v1,
+      successor: v2,
+      observation: {
+        ...observation,
+        reviewId: vocalTask.reviewId,
+        versionId: v1.id,
+        act: vocal,
+      },
+      changeId: 'c1',
+      aspectId: 'fact',
+    });
+    expect(findTraceLinks(trace, { changeId: 'c1' })).toEqual([
+      ...findTraceLinks(trace, { observationId: 'o1' }),
+      ...findTraceLinks(trace, { observationId: 'o2' }),
+    ]);
+    expect(findTraceLinks(trace, { observationId: 'o3' })).toEqual([]);
+    expect(findTraceLinks(trace, { changeId: 'unlinked' })).toEqual([]);
+    for (const key of ['prior', 'decision', 'task', 'submitted']) {
+      expect(trace).not.toHaveProperty(key);
+    }
+  });
+
+  it.each([
+    ['a linked observation from another review', [{ reviewId: 'foreign' }]],
+    [
+      'an unlinked observation from another review',
+      [{}, { id: 'o2', reviewId: 'foreign' }],
+    ],
+    [
+      'an unlinked observation from another version',
+      [{}, { id: 'o2', versionId: v2.id }],
+    ],
+    ['an ambiguous observation ID', [{}, {}]],
+  ] as const)('rejects %s before checking change evidence', (_, overrides) => {
+    const source = observe();
+    if (source.status !== 'observed')
+      throw new Error('Expected observed review.');
+    const observations = overrides.map((override) => ({
+      ...source.observations[0],
+      ...override,
+    }));
+    const verifiesChange = jest.fn(changes.verifiesChange);
+
+    expect(() =>
+      registerSubsanationTrace({ ...source, observations }, v2, partial, {
+        verifiesChange,
+      }),
+    ).toThrow('Invalid observation for subsanation.');
+    expect(verifiesChange).not.toHaveBeenCalled();
+  });
+
   it('links both directions, keeping the unresolved aspect and no inherited review', () => {
     const source = observe();
     const trace = registerSubsanationTrace(source, v2, partial, changes);
