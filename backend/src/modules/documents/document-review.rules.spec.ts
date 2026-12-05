@@ -243,7 +243,7 @@ describe('BE-009b documentary review rules', () => {
       },
       anchors,
     );
-    const verifiesChange = jest.fn(changes.verifiesChange);
+    const verifiesChange = jest.fn(changes.verifiesChange.bind(changes));
     const trace = registerSubsanationTrace(
       source,
       v2,
@@ -310,7 +310,7 @@ describe('BE-009b documentary review rules', () => {
       ...source.observations[0],
       ...override,
     }));
-    const verifiesChange = jest.fn(changes.verifiesChange);
+    const verifiesChange = jest.fn(changes.verifiesChange.bind(changes));
 
     expect(() =>
       registerSubsanationTrace({ ...source, observations }, v2, partial, {
