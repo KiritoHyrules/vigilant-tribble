@@ -229,10 +229,12 @@ Migraciones verificadas en PostgreSQL 17 aislado:
 - Integradas: `1795880000000-CasesIntakeAndIncidences` y `1795881000000-CaseIncidenceIntegrity`.
 - En esta rama: `1795920000000-ReassignmentRequests` (`reassignment_request`, `reassignment_stale_attempt`) y `1795925000000-CaseRelationshipIntegrity` (coherencia de ámbito y relaciones).
 
-Rutas candidatas bajo `/api/v1`. La consulta de expedientes conserva la
-atribución vigente de `main`. Las escrituras y las consultas de ingreso y
-reasignación siguen denegadas con la política real: BE-007a ya está integrado,
-pero no sustituye la atribución por recurso ni la evidencia pendiente.
+Rutas bajo `/api/v1`. La consulta de expedientes conserva la atribución
+vigente de `main`. La solicitud de reasignación permite solo al titular
+efectivo del expediente y ámbito exactos, con cuenta y rol vigentes, y
+registra solicitud y auditoría en la misma transacción. La incorporación,
+asignación, decisión, tratamiento y consultas de ingreso y reasignación
+siguen denegadas con la política real.
 - `POST /api/v1/cases/incorporate`, `GET /api/v1/cases`, `GET /api/v1/cases/intake`, `GET /api/v1/cases/:id`
 - `POST /api/v1/cases/:id/assignments`, `POST /api/v1/cases/:id/reassignment-requests`
 - `GET /api/v1/reassignment-requests`, `GET /api/v1/reassignment-requests/:id`, `POST /api/v1/reassignment-requests/:id/decision`, `POST /api/v1/reassignment-requests/:id/treatment`

@@ -116,9 +116,7 @@ describe('AssignmentsService (unit)', () => {
     const nonHolderQuery: QueryMock = jest
       .fn<Promise<unknown>, [string, unknown[]?]>()
       .mockResolvedValueOnce([{ id: caseId }])
-      .mockResolvedValueOnce([
-        { id: respId, holder_id: analystB.id, is_effective: true },
-      ]);
+      .mockResolvedValueOnce([]);
     const nonHolderTx = { query: nonHolderQuery } as unknown as EntityManager;
     const db1 = {
       transaction: jest.fn((cb: (em: EntityManager) => Promise<unknown>) =>
@@ -143,9 +141,7 @@ describe('AssignmentsService (unit)', () => {
     const dupQuery: QueryMock = jest
       .fn<Promise<unknown>, [string, unknown[]?]>()
       .mockResolvedValueOnce([{ id: caseId }])
-      .mockResolvedValueOnce([
-        { id: respId, holder_id: analystA.id, is_effective: true },
-      ])
+      .mockResolvedValueOnce([{ id: respId }])
       .mockResolvedValueOnce([{ id: randomUUID() }]);
     const dupTx = { query: dupQuery } as unknown as EntityManager;
     const db2 = {
@@ -364,9 +360,7 @@ describe('AssignmentsService (unit)', () => {
     const futureTxQuery: QueryMock = jest
       .fn<Promise<unknown>, [string, unknown[]?]>()
       .mockResolvedValueOnce([{ id: caseId }])
-      .mockResolvedValueOnce([
-        { id: randomUUID(), holder_id: analystA.id, is_effective: false },
-      ]);
+      .mockResolvedValueOnce([]);
     const futureDb = {
       transaction: jest.fn((cb: (em: EntityManager) => Promise<unknown>) =>
         cb({ query: futureTxQuery } as unknown as EntityManager),
@@ -385,7 +379,10 @@ describe('AssignmentsService (unit)', () => {
         sourceKind: 'test_fixture',
         sourceKey: 'u-future',
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(futureTxQuery.mock.calls[1]?.[0]).toContain(
+      'r.started_at <= clock_timestamp()',
+    );
 
     const readQuery: QueryMock = jest
       .fn<Promise<unknown>, [string, unknown[]?]>()

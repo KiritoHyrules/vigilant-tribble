@@ -47,7 +47,7 @@ implementation boundary for BE-007b and BE-011.
 | `POST /api/v1/cases/:id/assignments` | Initial assignment for `analyst` or `vocal` | `case:assign` / `case` (`id`) | `AccessPolicy` + `supervisor` role | `201`, `400`, `401`, `403`, `404`, `409`, `503` |
 | `GET /api/v1/reassignment-requests` | List reassignment requests in scope | `case:read` / `case` | `AccessPolicy` + `supervisor` or requester/holder | `200`, `401`, `403` |
 | `GET /api/v1/reassignment-requests/:id` | Detail of reassignment request + stale attempts | `case:read` / `case` | `AccessPolicy` + `supervisor` or requester/holder | `200`, `401`, `403`, `404` |
-| `POST /api/v1/cases/:id/reassignment-requests` | Request reassignment for active scope | `reassignment:request` / `reassignment_request` | `AccessPolicy` + active holder of `(caseId, scope)` | `201`, `400`, `401`, `403`, `404`, `409`, `503` |
+| `POST /api/v1/cases/:id/reassignment-requests` | Request reassignment for active scope | `reassignment:request` / `case` (`id`, `scope`); audit: `reassignment_request` | `AccessPolicy` + active holder of `(caseId, scope)` | `201`, `400`, `401`, `403`, `404`, `409`, `503` |
 | `POST /api/v1/reassignment-requests/:id/decision` | Approve or reject pending reassignment request | `reassignment:decide` / `reassignment_request` (`id`) | `AccessPolicy` + `supervisor` role | `200`, `400`, `401`, `403`, `404`, `409`, `503` |
 | `POST /api/v1/reassignment-requests/:id/treatment` | Treat a `requires_treatment` request (`superseded` active; `ineligible` pending `AuditService`) | `reassignment:treat` / `reassignment_request` (`id`) | `AccessPolicy` + `supervisor` role | `201`, `400`, `401`, `403`, `404`, `409`, `501`, `503` |
 
@@ -86,7 +86,7 @@ diff as a migration.
 
 Compatible with `CurrentActor` (`{ id, roles }`), `AccessRequest`, and `AccessPolicy`.
 Actions used: `case:incorporate`, `case:read`, `case:assign`, `reassignment:request`, `reassignment:decide`, and candidate `reassignment:treat`.
-BE-007a provides real sessions and server-resolved participant identity. Collection access and exact attributed case reads are enabled as described above. Intake and reassignment access and write grants remain denied without approved attribution. Neither `reviewer`, `exchange`, nor `supervisor` membership alone grants case visibility.
+BE-007a provides real sessions and server-resolved participant identity. Collection access and exact attributed case reads are enabled as described above. DEC-CASE-007 permits only a request by the active holder of that exact case and scope; intake, reassignment reads, initial assignment, decision, and treatment remain denied without approved attribution. Neither `reviewer`, `exchange`, nor `supervisor` membership alone grants case visibility.
 
 ### To I5 (Audit)
 

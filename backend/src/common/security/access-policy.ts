@@ -5,6 +5,7 @@ import type { CurrentActor } from './current-actor';
 export interface ResourceRef {
   readonly type: string;
   readonly id?: string;
+  readonly scope?: string;
 }
 
 export interface AccessRequest {

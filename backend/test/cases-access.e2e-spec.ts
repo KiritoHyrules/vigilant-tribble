@@ -7,6 +7,7 @@ import type { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { setupApp } from '../src/app.setup';
+import { AccessPolicy } from '../src/common/security/access-policy';
 import { AuditService } from '../src/modules/audit/audit.service';
 
 describe('Case reads with production access policy', () => {
@@ -190,19 +191,98 @@ describe('Case reads with production access policy', () => {
     }
   });
 
-  it('denies reassignment creation even for the current holder without a case-scope grant', async () => {
-    await request(app.getHttpServer())
-      .post(`/api/v1/cases/${caseId}/reassignment-requests`)
-      .set('Cookie', holderCookie)
-      .set('Origin', origin)
-      .set('X-TRASU-CSRF', '1')
-      .send({
+  it('denies reassignment when the holder changes after the policy check', async () => {
+    const target = randomUUID();
+    const sourceKey = `holder-recheck-${target}`;
+    await db.query('INSERT INTO case_record(id) VALUES ($1)', [target]);
+    await db.query(
+      `INSERT INTO responsibility(case_id,scope,holder_id,started_at,source_kind,source_key)
+       VALUES ($1,'analyst',$2,clock_timestamp()-interval '1 minute','test_fixture',$3)`,
+      [target, holderId, sourceKey],
+    );
+
+    const policy = app.get(AccessPolicy);
+    const assertAllowed = policy.assertAllowed.bind(policy);
+    const check = jest
+      .spyOn(policy, 'assertAllowed')
+      .mockImplementation(async (input) => {
+        await assertAllowed(input);
+        if (
+          input.action === 'reassignment:request' &&
+          input.resource.id === target
+        ) {
+          await db.query(
+            'UPDATE responsibility SET ended_at=clock_timestamp() WHERE case_id=$1',
+            [target],
+          );
+        }
+      });
+
+    try {
+      const response = await request(app.getHttpServer())
+        .post(`/api/v1/cases/${target}/reassignment-requests`)
+        .set('Cookie', holderCookie)
+        .set('Origin', origin)
+        .set('X-TRASU-CSRF', '1')
+        .send({
+          scope: 'analyst',
+          reason: 'Synthetic request',
+          sourceKind: 'test_fixture',
+          sourceKey,
+        })
+        .expect(403);
+      expect(response.body).toMatchObject({
+        message: 'Only the current holder may request reassignment.',
+      });
+      await expect(
+        db.query('SELECT id FROM reassignment_request WHERE case_id=$1', [
+          target,
+        ]),
+      ).resolves.toEqual([]);
+      await expect(
+        db.query(
+          "SELECT id FROM audit_event WHERE case_id=$1 AND action='reassignment:request'",
+          [target],
+        ),
+      ).resolves.toEqual([]);
+    } finally {
+      check.mockRestore();
+    }
+  });
+
+  it('admits only the effective holder of the exact case and scope to request reassignment', async () => {
+    const agent = request(app.getHttpServer());
+    const submit = (target: string, scope: string) =>
+      agent
+        .post(`/api/v1/cases/${target}/reassignment-requests`)
+        .set('Cookie', holderCookie)
+        .set('Origin', origin)
+        .set('X-TRASU-CSRF', '1')
+        .send({
+          scope,
+          reason: 'Synthetic request',
+          sourceKind: 'test_fixture',
+          sourceKey: 'exact-holder',
+        });
+    await submit(outsideId, 'analyst').expect(403);
+    await submit(caseId, 'vocal').expect(403);
+    await submit(caseId, 'analyst').expect(201);
+    await submit(caseId, 'analyst').expect(409);
+    await expect(
+      db.query(
+        `SELECT r.case_id, r.scope, r.requester_id, a.actor_id
+         FROM reassignment_request r JOIN audit_event a ON a.resource_id = r.id
+         WHERE r.source_key = $1 AND a.action = 'reassignment:request'`,
+        ['exact-holder'],
+      ),
+    ).resolves.toEqual([
+      {
+        case_id: caseId,
         scope: 'analyst',
-        reason: 'Synthetic request',
-        sourceKind: 'test_fixture',
-        sourceKey: 'holder-denied',
-      })
-      .expect(403);
+        requester_id: holderId,
+        actor_id: holderId,
+      },
+    ]);
   });
 
   it('returns no case data if mandatory audit cannot be persisted', async () => {

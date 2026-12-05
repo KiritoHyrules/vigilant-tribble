@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { AccessPolicy, type AccessRequest } from './access-policy';
-import { caseReadScope } from './case-read-scope';
+import { activeHolderForScope, caseReadScope } from './case-read-scope';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const maintenanceActions = [
@@ -45,6 +45,15 @@ export class ResourceAccessPolicy extends AccessPolicy {
       return match.allowed;
     }
     if (!id || !uuid.test(id)) return false;
+    if (action === 'reassignment:request' && resource.type === 'case') {
+      if (resource.scope !== 'analyst' && resource.scope !== 'vocal')
+        return false;
+      const [match]: { allowed: boolean }[] = await this.db.query(
+        `SELECT EXISTS (${activeHolderForScope()}) AS allowed`,
+        [id, actor.id, resource.scope],
+      );
+      return match.allowed;
+    }
     if (action === 'case:read' && resource.type === 'case') {
       const [match]: { allowed: boolean }[] = await this.db.query(
         `SELECT EXISTS (

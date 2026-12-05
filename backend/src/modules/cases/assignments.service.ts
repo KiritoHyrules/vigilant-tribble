@@ -9,7 +9,10 @@ import {
 import { randomUUID } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 import { AccessPolicy } from '../../common/security/access-policy';
-import { currentResponsibility } from '../../common/security/case-read-scope';
+import {
+  activeHolderForScope,
+  currentResponsibility,
+} from '../../common/security/case-read-scope';
 import type { CurrentActor } from '../../common/security/current-actor';
 import { AuditService } from '../audit/audit.service';
 import type { CaseScope } from './cases.constants';
@@ -173,7 +176,7 @@ export class AssignmentsService {
     await this.policy.assertAllowed({
       actor,
       action: 'reassignment:request',
-      resource: { type: 'reassignment_request' },
+      resource: { type: 'case', id: caseId, scope: dto.scope },
     });
     assertSourceKindAllowedForEnv(dto.sourceKind);
 
@@ -187,23 +190,12 @@ export class AssignmentsService {
         throw new NotFoundException('Case not found.');
       }
 
-      const activeRows: {
-        id: string;
-        holder_id: string;
-        is_effective: boolean;
-      }[] = await tx.query(
-        `SELECT id, holder_id, (started_at <= clock_timestamp()) AS is_effective
-         FROM responsibility
-         WHERE case_id = $1 AND scope = $2 AND ended_at IS NULL`,
-        [caseId, dto.scope],
+      const activeRows: { id: string }[] = await tx.query(
+        `${activeHolderForScope()} FOR SHARE OF r, pr, a`,
+        [caseId, actor.id, dto.scope],
       );
       const active = activeRows[0];
-      if (!active || active.is_effective !== true) {
-        throw new ConflictException(
-          'Cannot request reassignment when no current holder exists for this scope.',
-        );
-      }
-      if (active.holder_id !== actor.id) {
+      if (!active) {
         throw new ForbiddenException(
           'Only the current holder may request reassignment.',
         );

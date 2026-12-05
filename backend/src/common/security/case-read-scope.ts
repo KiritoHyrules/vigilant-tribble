@@ -22,3 +22,12 @@ export function caseReadScope(
       AND ${currentResponsibility('r', clock)}
   )`;
 }
+
+/** Bind case, actor and responsibility scope in that order. */
+export function activeHolderForScope(): string {
+  return `SELECT r.id FROM responsibility r
+    JOIN participant_role pr ON pr.participant_id = r.holder_id AND pr.role_code = r.scope
+    JOIN account a ON a.participant_id = r.holder_id AND a.disabled_at IS NULL
+    WHERE r.case_id = $1 AND r.holder_id = $2 AND r.scope = $3
+      AND ${currentResponsibility('r')}`;
+}
