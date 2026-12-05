@@ -14,7 +14,6 @@ import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
 import { IsString, Length } from 'class-validator';
 import type { Request, Response } from 'express';
-import { timingSafeEqual } from 'node:crypto';
 import { TLSSocket } from 'node:tls';
 import { Actor, type CurrentActor } from '../../common/security/current-actor';
 import { RequireCsrf } from '../../common/security/csrf.decorator';
@@ -22,6 +21,7 @@ import { Public } from '../../common/security/public.decorator';
 import type { EnvironmentVariables } from '../../config/env.validation';
 import { loopbackHost, loopbackPeer } from '../../config/loopback';
 import { LoginAdmission } from './login-admission';
+import { loginPeer, matchesProxySecret } from './login-peer';
 import { requestToken, sessionCookie } from './session.cookie';
 import { SessionService, sessionLifetimeMs } from './session.service';
 
@@ -55,7 +55,10 @@ export class SessionController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     const options = this.cookieOptions(request);
-    const peer = request.socket.remoteAddress ?? 'unknown';
+    const peer = loginPeer(
+      request,
+      this.config.get('AUTH_LOOPBACK_PROXY_SECRET', { infer: true }),
+    );
     const token = await this.admission.run(peer, () =>
       this.sessions.login(input.login, input.password),
     );
@@ -118,14 +121,4 @@ export class SessionController {
       secure,
     };
   }
-}
-
-function matchesProxySecret(proof: string, secret: string): boolean {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(proof)) return false;
-  const presented = Buffer.from(proof);
-  const configured = Buffer.from(secret);
-  return (
-    presented.length === configured.length &&
-    timingSafeEqual(presented, configured)
-  );
 }
