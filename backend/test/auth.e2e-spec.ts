@@ -148,6 +148,44 @@ describe('Local authentication', () => {
     }
   });
 
+  it('limits login attempts per client address behind the proxy, not per loopback peer', async () => {
+    const secret = randomBytes(32).toString('base64url');
+    const httpsOrigin = 'https://app.example';
+    const config = overrideConfig({
+      NODE_ENV: 'production',
+      AUTH_ALLOW_LOCAL_HTTP: 'false',
+      AUTH_LOOPBACK_PROXY_SECRET: secret,
+      CORS_ORIGINS: httpsOrigin,
+    });
+    const viaProxy = (client: string | undefined, secretValue = password) => {
+      const attempt = post('login')
+        .set('Origin', httpsOrigin)
+        .set('X-Forwarded-Proto', 'https')
+        .set('X-TRASU-Proxy-Proof', secret)
+        .send({ login, password: secretValue });
+      if (client) attempt.set('X-TRASU-Client-IP', client);
+      return attempt;
+    };
+    try {
+      for (let attempt = 0; attempt < 12; attempt++)
+        await viaProxy('203.0.113.7', 'incorrect').expect(401);
+      await viaProxy('203.0.113.7').expect(429);
+      // Otro cliente detrás del mismo proxy no queda bloqueado.
+      await viaProxy('198.51.100.9').expect(204);
+      // Sin dirección válida del proxy comparten un cupo único.
+      await viaProxy(undefined).expect(204);
+      // Un encabezado enviado sin la prueba del proxy no cambia el cupo.
+      await post('login')
+        .set('Origin', httpsOrigin)
+        .set('X-Forwarded-Proto', 'https')
+        .set('X-TRASU-Client-IP', '192.0.2.55')
+        .send({ login, password })
+        .expect(403);
+    } finally {
+      config.mockRestore();
+    }
+  });
+
   it('limits overlapping attempts from one peer and releases admission after failure', async () => {
     let release!: () => void;
     let entered!: () => void;
