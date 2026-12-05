@@ -208,13 +208,11 @@ database that contains real or shared data.
 restricted participant and case references. The internal service creates a
 project and its first version atomically, reads an exact version within its
 project, and writes a changed draft only at its expected edit revision.
-The service rejects empty input and input over 10 MiB (10,485,760 bytes). Its
-header and `%%EOF` checks do not verify PDF structure: a file can pass both
-without valid cross-references, a trailer or a document catalog. The minimal
-fix is to validate the existing byte snapshot with an approved server-side PDF
-parser before either write, without repairing or reserializing the bytes stored.
-There is no such dependency in the backend; I4 must coordinate its approval and
-the handling of parser-recoverable files with I1 before implementing the check.
+The service rejects empty input and input over 10 MiB (10,485,760 bytes). The
+candidate validator uses a managed qpdf 12.4.2 executable: it rejects encrypted
+PDFs (including an empty password), damaged structures and warnings without
+repairing or rewriting the stored bytes. See the [focused tests and local
+container measurements](../docs/i4-qpdf-local-results.md).
 
 PostgreSQL preserves the original bytes and computes SHA-256; the database
 trigger protects submitted versions and immutable registration fields. A

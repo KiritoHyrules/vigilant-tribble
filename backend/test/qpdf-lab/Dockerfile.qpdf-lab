@@ -1,0 +1,21 @@
+# Local experiment only; no application checkout, credentials or cloud services.
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl build-essential cmake zlib1g-dev libjpeg62-turbo-dev libssl-dev
+WORKDIR /build
+RUN curl -fsSL https://github.com/qpdf/qpdf/releases/download/v12.4.2/qpdf-12.4.2.tar.gz -o qpdf.tar.gz \
+    && echo '8a58af5b6141319287c1883bec8bd1bd545b7567b7fc5e6ce5d25a1c85f36397  qpdf.tar.gz' | sha256sum -c - \
+    && tar -xzf qpdf.tar.gz \
+    && cmake -S qpdf-12.4.2 -B out -DCMAKE_BUILD_TYPE=Release -DBUILD_DOC=OFF \
+       -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DREQUIRE_CRYPTO_OPENSSL=ON \
+    && cmake --build out --target qpdf --parallel 2
+
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libssl3 libjpeg62-turbo util-linux time && rm -rf /var/lib/apt/lists/*
+COPY --from=build /build/out/qpdf/qpdf /opt/qpdf/bin/qpdf
+COPY bench.mjs /lab/bench.mjs
+RUN node /lab/bench.mjs prepare
+USER node
+RUN ldd /opt/qpdf/bin/qpdf \
+    && prlimit --as=134217728:134217728 --core=0:0 -- /opt/qpdf/bin/qpdf --version

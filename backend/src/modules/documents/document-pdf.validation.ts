@@ -1,7 +1,8 @@
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileException } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { promisify } from 'node:util';
 import {
   BadRequestException,
@@ -34,6 +35,43 @@ export async function validatedPdfSnapshot(
 }
 
 const exec = promisify(execFile);
+const unavailable = () =>
+  new ServiceUnavailableException('PDF validation unavailable.');
+
+async function qpdfExit(
+  executable: string,
+  args: string[],
+  deadline: number,
+): Promise<number> {
+  const remaining = Math.floor(deadline - performance.now());
+  if (remaining <= 0) throw unavailable();
+
+  let exit = 0;
+  try {
+    await exec(executable, args, {
+      env: { LC_ALL: 'C', SystemRoot: process.env.SystemRoot },
+      timeout: remaining,
+      killSignal: 'SIGKILL',
+      maxBuffer: 64 * 1024,
+      windowsHide: true,
+    });
+  } catch (error) {
+    const { code, killed, signal, stderr } = error as ExecFileException & {
+      stderr?: string;
+    };
+    if (
+      typeof code !== 'number' ||
+      killed ||
+      signal ||
+      /^(?:ERROR|qpdf): std::bad_alloc\r?$/m.test(stderr ?? '')
+    ) {
+      throw unavailable();
+    }
+    exit = code;
+  }
+  if (performance.now() >= deadline) throw unavailable();
+  return exit;
+}
 
 /** Candidate adapter. Requires an approved, managed qpdf executable. */
 export class QpdfDocumentValidator extends DocumentPdfValidator {
@@ -44,31 +82,45 @@ export class QpdfDocumentValidator extends DocumentPdfValidator {
 
   async assertStructure(bytes: Buffer): Promise<void> {
     let directory: string | undefined;
-    let failure: BadRequestException | ServiceUnavailableException | undefined;
     try {
       directory = await mkdtemp(join(tmpdir(), 'trasu-pdf-'));
       const path = join(directory, 'input.pdf');
       await writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
-      // Warnings (exit 3) and structures that require recovery are rejected.
-      await exec(this.executable, ['--suppress-recovery', '--check', path], {
-        timeout: 5_000,
-        maxBuffer: 64 * 1024,
-        windowsHide: true,
-      });
+      const deadline = performance.now() + 5_000;
+      const encryption = await qpdfExit(
+        this.executable,
+        ['--is-encrypted', path],
+        deadline,
+      );
+      if (encryption === 0) {
+        throw new BadRequestException('Encrypted PDFs are not accepted.');
+      }
+      // Exit 2 can also mean that qpdf could not read the file. Never accept on it.
+      if (encryption !== 2) throw unavailable();
+
+      const structure = await qpdfExit(
+        this.executable,
+        ['--suppress-recovery', '--check', path],
+        deadline,
+      );
+      if (structure === 2 || structure === 3) {
+        throw new BadRequestException('PDF structure was not accepted.');
+      }
+      if (structure !== 0) throw unavailable();
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException | { code?: number }).code;
-      failure =
-        code === 2 || code === 3
-          ? new BadRequestException('PDF structure was not accepted.')
-          : new ServiceUnavailableException('PDF validation unavailable.');
+      if (
+        error instanceof BadRequestException ||
+        error instanceof ServiceUnavailableException
+      ) {
+        throw error;
+      }
+      throw unavailable();
+    } finally {
+      if (directory) {
+        await rm(directory, { recursive: true, force: true }).catch(() => {
+          throw unavailable();
+        });
+      }
     }
-    if (directory) {
-      await rm(directory, { recursive: true, force: true }).catch(() => {
-        failure = new ServiceUnavailableException(
-          'PDF validation unavailable.',
-        );
-      });
-    }
-    if (failure) throw failure;
   }
 }
