@@ -32,6 +32,10 @@ test("uses the API for sign-in, search, detail and logout", async ({ page }) => 
       return route.fulfill({ json: { id, roles: ["analyst"] } })
     }
     if (url.pathname === "/api/v1/cases") {
+      if (!url.searchParams.has("reference")) {
+        expect(url.searchParams.get("page")).toBe("1")
+        return route.fulfill({ json: { data: [record], total: 1, page: 1, limit: 25 } })
+      }
       expect(url.searchParams.get("reference")).toBe("SYNTHETIC")
       return route.fulfill({ json: { data: [record], total: 1, page: 1, limit: 25 } })
     }
@@ -57,6 +61,11 @@ test("uses the API for sign-in, search, detail and logout", async ({ page }) => 
   await page.getByLabel("Usuario", { exact: true }).fill("synthetic-g2")
   await page.getByLabel("Contraseña", { exact: true }).fill("only-for-this-test")
   await page.getByRole("button", { name: "Iniciar sesión" }).click()
+  await page.getByRole("button", { name: "Abrir bandeja de seguimiento" }).click()
+  const tracking = page.getByRole("region", { name: "Bandeja de seguimiento" })
+  await expect(tracking.getByText(record.primaryReference.originalReference)).toBeVisible()
+  await expect(tracking.locator("time")).toHaveAttribute("datetime", record.updatedAt)
+  await expect(tracking.getByText("Plazos y alertas no calculados")).toBeVisible()
   await page.getByLabel("Referencia del expediente").fill("SYNTHETIC")
   await page.getByRole("button", { name: "Buscar" }).click()
   await openCaseDetail(page, record.primaryReference.originalReference)
