@@ -14,6 +14,12 @@ import {
 
 type PageResult = Awaited<ReturnType<typeof findCases>>
 
+const trackingTime = new Intl.DateTimeFormat("es-PE", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "America/Lima",
+})
+
 function hasStatus(error: unknown, status: number) {
   return error instanceof CaseApiError && error.status === status
 }
@@ -34,6 +40,7 @@ export function CaseApiWorkspace() {
   const [password, setPassword] = useState("")
   const [query, setQuery] = useState("")
   const [submitted, setSubmitted] = useState("")
+  const [tracking, setTracking] = useState(false)
   const [results, setResults] = useState<PageResult | null>(null)
   const [detail, setDetail] = useState<CaseReadDetail | null>(null)
   const [error, setError] = useState("")
@@ -63,6 +70,7 @@ export function CaseApiWorkspace() {
     setDetail(null)
     setQuery("")
     setSubmitted("")
+    setTracking(false)
     setLogin("")
     setPassword("")
   }
@@ -177,6 +185,17 @@ export function CaseApiWorkspace() {
         ) : (
           <>
             <Heading level={1}>Localizar expedientes</Heading>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                setTracking(true)
+                setQuery("")
+                void loadPage("", 1)
+              }}
+            >
+              {tracking ? "Actualizar bandeja de seguimiento" : "Abrir bandeja de seguimiento"}
+            </Button>
             <Panel>
               <form onSubmit={(event) => { event.preventDefault(); void loadPage(query.trim(), 1) }}>
                 <label htmlFor="case-reference">Referencia del expediente</label>
@@ -185,26 +204,40 @@ export function CaseApiWorkspace() {
               </form>
             </Panel>
             {results && (
-              <Panel>
+              <section aria-label={tracking ? "Bandeja de seguimiento" : "Resultados de búsqueda"} className="panel">
+                {tracking && (
+                  <>
+                    <Heading level={2}>Bandeja de seguimiento</Heading>
+                    <p>Plazos y alertas no calculados. Se muestra la última actualización registrada, no una fecha límite.</p>
+                  </>
+                )}
                 <p role="status">{results.total === 0 ? "No se encontraron expedientes." : `Resultados: ${results.total}`}</p>
                 <table>
-                  <thead><tr><th scope="col">Referencia</th><th scope="col">Responsable vigente</th><th scope="col">Acción</th></tr></thead>
+                  <thead><tr><th scope="col">Referencia</th><th scope="col">Responsable vigente</th>{tracking && <th scope="col">Última actualización (Lima)</th>}<th scope="col">Acción</th></tr></thead>
                   <tbody>{results.data.map((item) => (
                     <tr key={item.id}>
                       <td>{referenceOf(item)}</td><td>{item.currentHolders.map((holder) => holder.displayName).join(", ") || "Sin responsables"}</td>
+                      {tracking && <td>{renderTrackingTime(item.updatedAt)}</td>}
                       <td><Button variant="quiet" disabled={busy} onClick={() => void openCase(item.id)}>Ver expediente</Button></td>
                     </tr>
                   ))}</tbody>
                 </table>
                 {results.page > 1 && <Button onClick={() => void loadPage(submitted, results.page - 1)}>Anterior</Button>}
                 {results.page * results.limit < results.total && <Button onClick={() => void loadPage(submitted, results.page + 1)}>Siguiente</Button>}
-              </Panel>
+              </section>
             )}
           </>
         )}
       </main>
     </div>
   )
+}
+
+function renderTrackingTime(timestamp: string) {
+  const date = new Date(timestamp)
+  return Number.isNaN(date.getTime())
+    ? "Sin fecha registrada"
+    : <time dateTime={timestamp}>{trackingTime.format(date)}</time>
 }
 
 function ReadSection({ title, rows }: { title: string; rows: { id: string; text: string }[] }) {

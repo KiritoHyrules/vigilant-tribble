@@ -120,6 +120,8 @@ evidencias locales de `.impeccable/` quedan fuera de Git. Las capturas citadas
 en documentos históricos pueden no estar incluidas en el repositorio.
 # Real case reads (BE-010)
 
+**Tracking (BE-013):** after signing in at `/?access=real`, use **Abrir bandeja de seguimiento** to list the cases returned by the existing authorized, paginated case endpoint. The reference filter and case detail remain available. The table shows the last recorded update in Lima time, not a deadline. No alert, due date, or pending workflow is inferred from that timestamp.
+
 Open `/?access=real` for server sign-in, case reference search, and read-only
 detail. Existing demo accounts and actions remain separate; they do not provide
 backend access. The browser keeps no password or session token in local storage.
