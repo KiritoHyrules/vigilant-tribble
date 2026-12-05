@@ -17,6 +17,7 @@ import type {
   ReviewTask,
 } from "../data/documents"
 import type { Expedient } from "../data/expedients"
+import type { createDocumentProject } from "../data/document-api"
 import {
   Alert,
   Badge,
@@ -33,6 +34,7 @@ import {
   DocumentVersionApiPanel,
   type DocumentVersionApiProps,
 } from "./DocumentVersionApiPanel"
+import { DocumentPdfForm } from "./DocumentCandidateForm"
 
 type DemoDocumentWorkspaceProps = {
   actor: Actor
@@ -50,9 +52,39 @@ type DemoDocumentWorkspaceProps = {
   onSubsanate: (document: ExpedientDocument, version: DocumentVersion) => void
 }
 
+export type DocumentRegistrationProps = Pick<
+  DocumentVersionApiProps,
+  "caseReference" | "onBack"
+> & {
+  registrationCaseId: string
+  /** Adaptador de escritura que solo inyecta la integración autorizada. */
+  onCreateProject?: typeof createDocumentProject
+}
+
 export function DocumentWorkspace(
-  props: DemoDocumentWorkspaceProps | DocumentVersionApiProps,
+  props: DemoDocumentWorkspaceProps | DocumentVersionApiProps | DocumentRegistrationProps,
 ) {
+  if ("registrationCaseId" in props) {
+    const { registrationCaseId, caseReference, onBack, onCreateProject } = props
+    return (
+      <>
+        <Breadcrumbs items={["TRASU", caseReference, "Registro documental"]} />
+        <Button className="back-button" icon={<ArrowLeft size={17} />} onClick={onBack} variant="quiet">
+          Volver al detalle del expediente
+        </Button>
+        <div className="page-title">
+          <Heading level={1}>Registro documental</Heading>
+        </div>
+        <Panel className="form-panel">
+          <DocumentPdfForm
+            key={registrationCaseId}
+            title="Registrar proyecto documental"
+            save={onCreateProject && ((pdf) => onCreateProject(registrationCaseId, pdf))}
+          />
+        </Panel>
+      </>
+    )
+  }
   if ("apiSelection" in props) {
     const { caseId, projectId, versionId } = props.apiSelection
     return <DocumentVersionApiPanel key={`${caseId}/${projectId}/${versionId}`} {...props} />

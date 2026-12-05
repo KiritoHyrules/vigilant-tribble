@@ -1,5 +1,6 @@
 import { ArrowLeft, Download, LoaderCircle, RefreshCw } from "lucide-react"
 import { useEffect, useState } from "react"
+import type { ReactNode } from "react"
 import {
   Alert,
   Breadcrumbs,
@@ -12,21 +13,27 @@ import {
   DocumentApiError,
   readDocumentVersion,
   type DocumentVersionSelection,
+  type ExactDocumentVersion,
+  type editDocumentVersion,
 } from "../data/document-api"
+import { DocumentPdfForm } from "./DocumentCandidateForm"
 
 export type DocumentVersionApiProps = {
   apiSelection: DocumentVersionSelection
   caseReference: string
   onBack: () => void
+  /** Adaptador de escritura que solo inyecta la integración autorizada. */
+  onEditVersion?: typeof editDocumentVersion
 }
 
-export type SubmittedDocumentVersionProps = DocumentVersionApiProps & {
+export type SubmittedDocumentVersionProps = Omit<DocumentVersionApiProps, "onEditVersion"> & {
   sha256: string
   editRevision: number
 }
 
 type Workflow = Pick<SubmittedDocumentVersionProps, "sha256" | "editRevision"> & {
   activity: "review" | "subsanation"
+  renderCandidate?: (version: ExactDocumentVersion) => ReactNode
 }
 
 type Result = { data: Awaited<ReturnType<typeof readDocumentVersion>> } | {
@@ -51,6 +58,7 @@ export function DocumentVersionApiPanel({
   apiSelection,
   caseReference,
   onBack,
+  onEditVersion,
   workflow,
 }: DocumentVersionApiProps & { workflow?: Workflow }) {
   const { caseId, projectId, versionId } = apiSelection
@@ -64,9 +72,12 @@ export function DocumentVersionApiPanel({
         ? "Subsanar observaciones"
         : "Documentos y versiones"
   const [attempt, setAttempt] = useState(0)
+  const [editing, setEditing] = useState(false)
+  const [updated, setUpdated] = useState(false)
   const key = `${caseId}/${projectId}/${versionId}/${requireSubmitted}/${expectedHash}/${expectedRevision}/${attempt}`
   const [settled, setSettled] = useState<Settled>()
   const current = settled?.key === key ? settled.result : undefined
+  const data = current && "data" in current ? current.data : undefined
 
   useEffect(() => {
     const controller = new AbortController()
@@ -114,6 +125,7 @@ export function DocumentVersionApiPanel({
         className="back-button"
         icon={<ArrowLeft size={17} />}
         onClick={onBack}
+        disabled={editing}
         variant="quiet"
       >
         {workflow ? "Volver" : "Volver al detalle del expediente"}
@@ -122,20 +134,24 @@ export function DocumentVersionApiPanel({
         <Heading level={1}>{title}</Heading>
         <Button
           icon={<RefreshCw size={16} />}
-          onClick={() => setAttempt((value) => value + 1)}
+          onClick={() => {
+            setUpdated(false)
+            setAttempt((value) => value + 1)
+          }}
           variant="secondary"
-          disabled={!current}
+          disabled={!current || editing}
         >
           Actualizar
         </Button>
       </div>
-      {workflow && (
+      {workflow && !workflow.renderCandidate && (
         <Alert tone="info" title="Consulta de solo lectura">
           {workflow.activity === "review"
             ? "El registro de decisiones y observaciones aún no está habilitado."
             : "El registro de una versión subsanada aún no está habilitado."}
         </Alert>
       )}
+      {updated && <Alert tone="success" title="PDF actualizado">Se guardó la edición de {versionId}.</Alert>}
       <Panel className="version-inspector">
         <PanelHeader eyebrow="Versión exacta" title={versionId} />
         {!current ? (
@@ -197,6 +213,27 @@ export function DocumentVersionApiPanel({
           </>
         )}
       </Panel>
+      {data && !workflow && data.submittedAt === null && (
+        <Panel className="form-panel">
+          <DocumentPdfForm
+            key={key}
+            title="Editar PDF de esta versión"
+            save={onEditVersion && ((pdf) => onEditVersion(apiSelection, data.editRevision, pdf))}
+            onPendingChange={setEditing}
+            onSaved={() => {
+              setUpdated(true)
+              setAttempt((value) => value + 1)
+            }}
+          />
+        </Panel>
+      )}
+      {data && workflow?.renderCandidate?.({
+        caseId,
+        projectId,
+        versionId,
+        editRevision: data.editRevision,
+        sha256: data.sha256,
+      })}
     </>
   )
 }

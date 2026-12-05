@@ -4,7 +4,12 @@ export type DocumentVersionSelection = {
   versionId: string
 }
 
-type VersionMetadata = {
+export type ExactDocumentVersion = DocumentVersionSelection & {
+  editRevision: number
+  sha256: string
+}
+
+export type VersionMetadata = {
   id: string
   projectId: string
   authorId: string
@@ -34,6 +39,21 @@ function versionPath({
 }
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
+const pdfMaxBytes = 10 * 1024 * 1024
+
+// Comprobación preliminar: la validación estructural corresponde al servidor.
+export async function validateDocumentPdf(file: File): Promise<string | undefined> {
+  if (!file.size) return "El archivo PDF está vacío."
+  if (file.size > pdfMaxBytes) return "El PDF supera el tamaño máximo de 10 MiB."
+  if (!/\.pdf$/i.test(file.name) || (file.type && file.type !== "application/pdf"))
+    return "Selecciona un archivo en formato PDF."
+  try {
+    if (!/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/.test(await file.slice(0, 9).text()))
+      return "El archivo no tiene una cabecera PDF válida."
+  } catch {
+    return "No fue posible leer el archivo seleccionado."
+  }
+}
 
 async function request(path: string, status: number, init: RequestInit) {
   const response = await fetch(path, {
@@ -117,7 +137,7 @@ export async function readDocumentVersion(
   } catch {
     throw new DocumentApiError(502)
   }
-  if (binary.length > 10_485_760) throw new DocumentApiError(502)
+  if (binary.length > pdfMaxBytes) throw new DocumentApiError(502)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i)
   return { ...version, pdf: new Blob([bytes], { type: "application/pdf" }) }

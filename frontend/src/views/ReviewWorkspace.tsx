@@ -11,6 +11,7 @@ import type {
   ExpedientDocument,
   ReviewTask,
 } from "../data/documents"
+import type { ExactDocumentVersion } from "../data/document-api"
 import {
   Alert,
   Badge,
@@ -26,6 +27,7 @@ import {
   DocumentVersionApiPanel,
   type SubmittedDocumentVersionProps,
 } from "./DocumentVersionApiPanel"
+import { useCandidateSubmission } from "./DocumentCandidateForm"
 
 type Decision = "conform" | "observe"
 
@@ -37,10 +39,33 @@ type DemoReviewProps = {
   onDecide: (decision: Decision, note: string) => void
 }
 
+type ReviewStage = "reviewer" | "vocal"
+
+export type ReviewDraft = {
+  version: ExactDocumentVersion
+  taskId: string
+} & (
+  | { stage: "reviewer"; kind: "approve-prior" }
+  | { stage: "vocal"; kind: "conform" }
+  | { stage: ReviewStage; kind: "observe"; foundation: string }
+)
+
+type ReviewCandidate = {
+  taskId: string
+  stage: ReviewStage
+  /** Entrega un borrador; no registra la decisión ni acredita un ancla. */
+  onPrepare?: (draft: ReviewDraft) => Promise<void>
+}
+
+export type ReviewApiProps = SubmittedDocumentVersionProps & {
+  reviewCandidate?: ReviewCandidate
+}
+
 export function ReviewWorkspace(
-  props: DemoReviewProps | SubmittedDocumentVersionProps,
+  props: DemoReviewProps | ReviewApiProps,
 ) {
   if ("apiSelection" in props) {
+    const { reviewCandidate } = props
     return (
       <DocumentVersionApiPanel
         {...props}
@@ -48,6 +73,13 @@ export function ReviewWorkspace(
           activity: "review",
           sha256: props.sha256,
           editRevision: props.editRevision,
+          renderCandidate: reviewCandidate && ((version) => (
+            <ReviewCandidateForm
+              key={JSON.stringify([version, reviewCandidate.taskId, reviewCandidate.stage])}
+              version={version}
+              {...reviewCandidate}
+            />
+          )),
         }}
       />
     )
@@ -57,6 +89,84 @@ export function ReviewWorkspace(
       key={`${props.task.id}/${props.version.id}`}
       {...props}
     />
+  )
+}
+
+function ReviewCandidateForm({
+  version,
+  taskId,
+  stage,
+  onPrepare,
+}: ReviewCandidate & { version: ExactDocumentVersion }) {
+  const [foundation, setFoundation] = useState("")
+  const [fieldError, setFieldError] = useState<string>()
+  const { status, error, run } = useCandidateSubmission()
+  const reviewer = stage === "reviewer"
+  const positive: ReviewDraft = reviewer
+    ? { version, taskId, stage, kind: "approve-prior" }
+    : { version, taskId, stage, kind: "conform" }
+  const disabled = !onPrepare || status !== "idle"
+
+  return (
+    <Panel className="decision-panel review-result-panel">
+      <PanelHeader
+        eyebrow={`${reviewer ? "Revisor" : "Vocal"} · ${taskId}`}
+        title="Preparar resultado de revisión"
+        description={reviewer
+          ? "La aprobación previa no equivale a remisión ni a conformidad interna."
+          : "La conformidad del Vocal es interna y se refiere a esta versión exacta."}
+      />
+      <div className="form-body" aria-busy={status === "pending"}>
+        {!onPrepare && (
+          <Alert tone="info" title="Escritura deshabilitada">
+            La decisión no se enviará al servidor.
+          </Alert>
+        )}
+        <TextareaField
+          label="Fundamentación de observaciones"
+          value={foundation}
+          error={fieldError}
+          disabled={status !== "idle"}
+          onChange={(event) => {
+            setFoundation(event.target.value)
+            setFieldError(undefined)
+          }}
+          rows={5}
+        />
+        {error && <Alert tone="error" title="Preparación no confirmada">{error}</Alert>}
+        {status === "pending" && <p role="status">Preparando resultado…</p>}
+        {status === "done" && <p role="status">Borrador de revisión preparado.</p>}
+      </div>
+      <div className="decision-actions">
+        <Button
+          icon={<MessageSquareWarning size={16} />}
+          variant="secondary"
+          disabled={disabled}
+          onClick={() => {
+            if (!onPrepare) return
+            const note = foundation.trim()
+            if (!note) {
+              setFieldError("Ingresa la fundamentación de las observaciones.")
+              return
+            }
+            void run(() => onPrepare({ version, taskId, stage, kind: "observe", foundation: note }))
+          }}
+        >
+          Preparar observaciones
+        </Button>
+        <Button
+          icon={<Check size={16} />}
+          disabled={disabled}
+          onClick={() => {
+            if (!onPrepare) return
+            setFieldError(undefined)
+            void run(() => onPrepare(positive))
+          }}
+        >
+          {reviewer ? "Preparar aprobación previa" : "Preparar conformidad interna"}
+        </Button>
+      </div>
+    </Panel>
   )
 }
 
