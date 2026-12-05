@@ -57,15 +57,16 @@ export class DocumentPersistenceService {
   }
 
   async readExact(
+    caseId: string,
     projectId: string,
     versionId: string,
     manager: EntityManager = this.db.manager,
-    caseId?: string,
   ): Promise<StoredDocumentVersion | null> {
+    if (!caseId) return null;
     const [version]: StoredDocumentVersion[] = await manager.query(
       `SELECT v.* FROM document_version v JOIN document_project p ON p.id=v.project_id
-       WHERE v.project_id=$1 AND v.id=$2 AND ($3::uuid IS NULL OR p.case_id=$3)`,
-      [projectId, versionId, caseId ?? null],
+       WHERE p.case_id=$1 AND p.id=$2 AND v.id=$3`,
+      [caseId, projectId, versionId],
     );
     return version ?? null;
   }

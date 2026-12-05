@@ -206,15 +206,18 @@ database that contains real or shared data.
 
 `1795930000000-DocumentPersistence` creates projects and numbered versions, with
 restricted participant and case references. The internal service creates a
-project and its first version atomically, reads an exact version within its
-project, and writes a changed draft only at its expected edit revision.
-Writes reject empty or oversized input (10 MiB maximum) and require a
-DocumentPdfValidator in addition to the header and %%EOF checks.
-The candidate validator uses a managed qpdf 12.4.2 executable and rejects
-encrypted PDFs, damaged structures and warnings without repairing or
-rewriting the original bytes. Production integration remains pending.
-See the [I4 handoff](../docs/i4-documentary-integration.md) and
-[focused tests and local container measurements](../docs/i4-qpdf-local-results.md).
+project and its first version atomically, reads an exact version only when
+`caseId`, `projectId` and `versionId` match, and writes a changed draft only at
+its expected edit revision.
+The service rejects empty input and input over 10 MiB (10,485,760 bytes). The
+candidate validator uses a managed qpdf 12.4.2 executable: it rejects encrypted
+PDFs (including an empty password), damaged structures and warnings without
+repairing or rewriting the stored bytes. Validation admits one PDF per process
+without a queue (`503` on saturation), waits for qpdf to close, and uses a
+single, exclusively acquired temporary slot. See the [cleanup policy, binary
+setup and local measurements](../docs/i4-qpdf-local-results.md). The 0.1 CPU
+production gate remains open.
+See also the [I4 handoff](../docs/i4-documentary-integration.md).
 
 PostgreSQL preserves the original bytes and computes SHA-256; the database
 trigger protects submitted versions and immutable registration fields. A
@@ -222,9 +225,16 @@ populated rollback is refused to protect history. See the
 [BE-009a test plan](test/be-009a-document-persistence.md) for isolated PostgreSQL
 coverage.
 
-The candidate controller is not registered until document access and required
-audit rules are ratified. The BE-009b review and subsanation rules are tested
-separately from persistence and do not trigger dispatch.
+**Projects per case: pending.** The [P-01/P-03 ratification](https://github.com/KiritoHyrules/vigilant-tribble/issues/11#issuecomment-7230031125)
+fixes case membership and version numbering within a project, but does not
+decide whether a case may have one project or several. The current schema does
+not impose `UNIQUE(case_id)`; that is not a business decision. I4 must clarify
+the required cardinality with I1, who ratifies it and any resulting schema
+change, before enforcing a rule.
+
+This service is not exposed over HTTP until document access and required audit
+rules are ratified. It does not send a version for review or trigger dispatch.
+The BE-009b review and subsanation rules are tested separately from persistence and do not trigger dispatch.
 
 ### Authorized case reads (partial BE-007b)
 

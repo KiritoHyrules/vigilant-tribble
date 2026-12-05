@@ -1,10 +1,16 @@
-import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import {
+  ChildProcess,
+  execFile,
+  execFileSync,
+  spawnSync,
+} from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { Logger } from '@nestjs/common';
 import {
   QpdfDocumentValidator,
   validatedPdfSnapshot,
@@ -23,6 +29,21 @@ jest.mock('node:child_process', () => {
       [promisify.custom]: jest.fn(promisify(actual.execFile)),
     }),
   };
+});
+
+jest.mock('node:fs/promises', () => {
+  const actual =
+    jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
+  return {
+    ...actual,
+    rm: jest.fn(actual.rm),
+    writeFile: jest.fn(actual.writeFile),
+  };
+});
+
+jest.mock('node:os', () => {
+  const actual = jest.requireActual<typeof import('node:os')>('node:os');
+  return { ...actual, tmpdir: jest.fn(actual.tmpdir) };
 });
 
 const pdf = (() => {
@@ -48,8 +69,105 @@ const exec = jest.mocked(promisify(execFile));
 const sha256 = (bytes: Buffer) =>
   createHash('sha256').update(bytes).digest('hex');
 
+const nativeFs =
+  jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
+const systemTmpdir =
+  jest.requireActual<typeof import('node:os')>('node:os').tmpdir;
+let sandbox: string;
+
+beforeEach(async () => {
+  sandbox = await mkdtemp(join(systemTmpdir(), 'trasu-qpdf-test-'));
+  jest.mocked(tmpdir).mockReturnValue(sandbox);
+});
+afterEach(async () => {
+  jest.mocked(tmpdir).mockReset().mockImplementation(systemTmpdir);
+  await nativeFs.rm(sandbox, { recursive: true, force: true });
+});
+
+function mockExit(code: number, stderr = ''): ReturnType<typeof exec> {
+  const child = new ChildProcess();
+  queueMicrotask(() => child.emit('close', code, null));
+  return Object.assign(
+    code === 0
+      ? Promise.resolve({ stdout: '', stderr })
+      : Promise.reject(Object.assign(new Error(), { code, stderr })),
+    { child },
+  );
+}
+
+const acceptNext = () =>
+  exec
+    .mockImplementationOnce(() => mockExit(2))
+    .mockImplementationOnce(() => mockExit(0));
+
 describe('PDF validator operational failures', () => {
   beforeEach(() => exec.mockClear());
+
+  it('admits one validation across instances and rejects the rest without a queue', async () => {
+    const validator = new QpdfDocumentValidator(process.execPath);
+    const other = new QpdfDocumentValidator(process.execPath);
+    acceptNext();
+    const active = validator.assertStructure(pdf);
+    try {
+      await Promise.all(
+        [validator, other, other].map((candidate) =>
+          expect(candidate.assertStructure(pdf)).rejects.toMatchObject({
+            status: 503,
+          }),
+        ),
+      );
+    } finally {
+      await active;
+    }
+    expect(exec).toHaveBeenCalledTimes(2);
+    acceptNext();
+    await expect(other.assertStructure(pdf)).resolves.toBeUndefined();
+  });
+
+  it('keeps the slot and temporary file until close even if execution fails first', async () => {
+    const child = new ChildProcess();
+    let announceInput!: (path: string) => void;
+    const started = new Promise<string>((resolve) => {
+      announceInput = resolve;
+    });
+    exec.mockImplementationOnce((_exe, args) => {
+      announceInput(args[1]);
+      return Object.assign(
+        Promise.reject(new Error('Fixture execution failure')),
+        { child },
+      );
+    });
+    const validator = new QpdfDocumentValidator(process.execPath);
+    const failure = expect(
+      validator.assertStructure(pdf),
+    ).rejects.toMatchObject({ status: 503 });
+    const input = await started;
+    try {
+      await expect(readFile(input)).resolves.toEqual(pdf);
+      await expect(validator.assertStructure(pdf)).rejects.toMatchObject({
+        status: 503,
+      });
+      expect(exec).toHaveBeenCalledTimes(1);
+    } finally {
+      child.emit('close', null, 'SIGKILL');
+      await failure;
+    }
+    await expect(readFile(input)).rejects.toMatchObject({ code: 'ENOENT' });
+    acceptNext();
+    await expect(validator.assertStructure(pdf)).resolves.toBeUndefined();
+  });
+
+  it('releases the slot after rejecting a structurally invalid PDF', async () => {
+    const validator = new QpdfDocumentValidator(process.execPath);
+    exec
+      .mockImplementationOnce(() => mockExit(2))
+      .mockImplementationOnce(() => mockExit(2));
+    await expect(validator.assertStructure(pdf)).rejects.toMatchObject({
+      status: 400,
+    });
+    acceptNext();
+    await expect(validator.assertStructure(pdf)).resolves.toBeUndefined();
+  });
 
   it('returns a sanitized 503 and removes the temporary PDF if the executable is absent', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'trasu-qpdf-missing-'));
@@ -76,25 +194,29 @@ describe('PDF validator operational failures', () => {
       );
     const nativeExec = promisify(actual.execFile);
     let childFailure: unknown;
-    exec.mockImplementationOnce(async () => {
-      await delay(250);
-      throw Object.assign(new Error(), { code: 2 });
+    exec.mockImplementationOnce(() => {
+      const child = new ChildProcess();
+      const probe = delay(250).then(() => {
+        child.emit('close', 2, null);
+        throw Object.assign(new Error(), { code: 2 });
+      });
+      return Object.assign(probe, { child });
     });
-    exec.mockImplementationOnce(async (_exe, _args, options) => {
-      try {
-        return await nativeExec(
-          process.execPath,
-          ['-e', 'setInterval(() => {}, 1000)'],
-          options,
-        );
-      } catch (error) {
+    let closed = false;
+    exec.mockImplementationOnce((_exe, _args, options) => {
+      const execution = nativeExec(
+        process.execPath,
+        ['-e', 'setInterval(() => {}, 1000)'],
+        options,
+      );
+      execution.child.once('close', () => (closed = true));
+      void execution.catch((error: unknown) => {
         childFailure = error;
-        throw error;
-      }
+      });
+      return execution;
     });
-    await expect(
-      new QpdfDocumentValidator(process.execPath).assertStructure(pdf),
-    ).rejects.toMatchObject({
+    const validator = new QpdfDocumentValidator(process.execPath);
+    await expect(validator.assertStructure(pdf)).rejects.toMatchObject({
       status: 503,
       message: 'PDF validation unavailable.',
     });
@@ -102,17 +224,17 @@ describe('PDF validator operational failures', () => {
     expect(args[2]).toBe(exec.mock.calls[0][1][1]);
     expect(options.timeout).toBeLessThanOrEqual(4_760);
     expect(childFailure).toMatchObject({ killed: true });
+    expect(closed).toBe(true);
     await expect(readFile(args[2])).rejects.toMatchObject({ code: 'ENOENT' });
+    acceptNext();
+    await expect(validator.assertStructure(pdf)).resolves.toBeUndefined();
   }, 15_000);
 
   it('treats the allocation failure observed on Linux as 503 instead of an invalid PDF', async () => {
     exec
-      .mockRejectedValueOnce(Object.assign(new Error(), { code: 2 }))
-      .mockRejectedValueOnce(
-        Object.assign(new Error(), {
-          code: 2,
-          stderr: 'ERROR: std::bad_alloc\nqpdf: errors detected\n',
-        }),
+      .mockImplementationOnce(() => mockExit(2))
+      .mockImplementationOnce(() =>
+        mockExit(2, 'ERROR: std::bad_alloc\nqpdf: errors detected\n'),
       );
     await expect(
       new QpdfDocumentValidator(process.execPath).assertStructure(pdf),
@@ -120,6 +242,65 @@ describe('PDF validator operational failures', () => {
       status: 503,
       message: 'PDF validation unavailable.',
     });
+  });
+});
+
+describe('PDF temporary storage', () => {
+  it.each([0, 2])(
+    'preserves check exit %i and blocks further writes after cleanup fails',
+    async (code) => {
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => {});
+      try {
+        const validator = new QpdfDocumentValidator(process.execPath);
+        exec
+          .mockImplementationOnce(() => mockExit(2))
+          .mockImplementationOnce(() => mockExit(code));
+        jest
+          .mocked(rm)
+          .mockRejectedValueOnce(new Error('Fixture private path and data'));
+        const validation = validator.assertStructure(pdf);
+        if (code === 0) await expect(validation).resolves.toBeUndefined();
+        else await expect(validation).rejects.toMatchObject({ status: 400 });
+        expect(warn.mock.calls).toEqual([
+          ['PDF temporary storage cleanup failed; slot unavailable.'],
+        ]);
+
+        const entries = await readdir(sandbox);
+        expect(entries).toHaveLength(1);
+        const occupied = join(sandbox, entries[0]);
+        const next = new QpdfDocumentValidator(process.execPath);
+        for (let i = 0; i < 3; i++) {
+          await expect(
+            next.assertStructure(Buffer.from('different fictitious content')),
+          ).rejects.toMatchObject({ status: 503 });
+        }
+        expect(await readdir(sandbox)).toEqual(entries);
+        expect(await readdir(occupied)).toEqual(['input.pdf']);
+        expect(await readFile(join(occupied, 'input.pdf'))).toEqual(pdf);
+
+        await nativeFs.rm(occupied, { recursive: true });
+        acceptNext();
+        await expect(next.assertStructure(pdf)).resolves.toBeUndefined();
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
+
+  it('cleans a partial write and admits the next validation', async () => {
+    jest.mocked(writeFile).mockImplementationOnce(async (path) => {
+      await nativeFs.writeFile(path, 'partial fixture');
+      throw new Error('Fixture write failure');
+    });
+    const validator = new QpdfDocumentValidator(process.execPath);
+    await expect(validator.assertStructure(pdf)).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(await readdir(sandbox)).toEqual([]);
+    acceptNext();
+    await expect(validator.assertStructure(pdf)).resolves.toBeUndefined();
   });
 });
 
