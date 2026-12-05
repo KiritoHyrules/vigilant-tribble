@@ -118,17 +118,22 @@ describe('Authorization matrix (current policy)', () => {
     ).resolves.toBe(role === 'analyst');
   });
 
-  it('case:read: no hay acceso con la atribución deshabilitada ni a un expediente ajeno', async () => {
+  it('case:read: la cuenta deshabilitada no accede al expediente que tiene atribuido', async () => {
+    const attributedCaseId = await createCase();
     await db.query(
       `INSERT INTO responsibility(case_id,scope,holder_id,started_at,source_kind,source_key)
        VALUES ($1,'analyst',$2,clock_timestamp(),'test_fixture','matrix')`,
-      [await createCase(), disabledAnalyst],
+      [attributedCaseId, disabledAnalyst],
     );
     await expect(
-      can(disabledAnalyst, 'case:read', 'case', caseId),
+      can(disabledAnalyst, 'case:read', 'case', attributedCaseId),
     ).resolves.toBe(false);
+  });
+
+  it('case:read: una cuenta habilitada no accede a un expediente ajeno existente', async () => {
+    const otherCaseId = await createCase();
     await expect(
-      can(byRole.get('analyst')!, 'case:read', 'case', randomUUID()),
+      can(byRole.get('analyst')!, 'case:read', 'case', otherCaseId),
     ).resolves.toBe(false);
   });
 
