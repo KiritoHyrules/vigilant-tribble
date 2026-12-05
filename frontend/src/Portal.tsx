@@ -8,10 +8,13 @@ import "./portal.css"
 import "./workspace.css"
 
 export default function Portal() {
-  if (new URLSearchParams(window.location.search).get("access") === "real") {
-    return <CaseApiWorkspace />
+  // The root serves the real, server-backed workspace so the public URL lands
+  // directly on the TRASU login. The fully simulated prototype stays reachable
+  // at ?access=demo and is labeled as demonstration-only.
+  if (new URLSearchParams(window.location.search).get("access") === "demo") {
+    return <DemoPortal />
   }
-  return <DemoPortal />
+  return <CaseApiWorkspace />
 }
 
 function DemoPortal() {

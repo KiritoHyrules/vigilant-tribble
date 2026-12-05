@@ -27,6 +27,8 @@ import { CasesModule } from './modules/cases/cases.module';
           POSTGRES_DB: config.get('POSTGRES_DB', { infer: true }),
           POSTGRES_USER: config.get('POSTGRES_USER', { infer: true }),
           POSTGRES_PASSWORD: config.get('POSTGRES_PASSWORD', { infer: true }),
+          POSTGRES_SSL: config.get('POSTGRES_SSL', { infer: true }),
+          POSTGRES_SSL_CA: config.get('POSTGRES_SSL_CA', { infer: true }),
         }),
         autoLoadEntities: true,
       }),

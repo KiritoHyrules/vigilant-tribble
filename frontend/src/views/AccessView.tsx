@@ -63,7 +63,7 @@ export function AccessView({ initialRole, notice, onBack, onEnter }: {
           </form>
           <details className="demo-accounts" open><summary>Datos de prueba por perfil</summary><label htmlFor="access-role">Perfil de demostración</label><select id="access-role" value={actor} onChange={(e) => setActor(e.target.value as Actor)}>{(Object.keys(roles) as Actor[]).map((role) => <option key={role} value={role}>{roles[role].name} · {roles[role].code}</option>)}</select><p>Usuario: <strong>{roles[actor].username}</strong><br />Contraseña: <strong>{demoPassword}</strong></p><Button disabled={busy} variant="secondary" onClick={() => { setUsername(roles[actor].username); setPassword(demoPassword); setError(""); userRef.current?.focus() }}>Completar datos de prueba</Button></details>
           <p className="access-privacy">No guardamos contraseñas. Solo se recuerda si omitiste o completaste la orientación de cada perfil en este navegador.</p>
-          <a className="text-button" href="?access=real">Ir al acceso con cuenta del servidor</a>
+          <a className="text-button" href="./">Ir al acceso real con cuenta del servidor</a>
         </div>
       </section>
     </main>

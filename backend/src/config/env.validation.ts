@@ -46,6 +46,14 @@ export class EnvironmentVariables {
   @IsNotEmpty()
   POSTGRES_PASSWORD: string;
 
+  /** Client TLS for managed PostgreSQL. `require` encrypts without chain validation. */
+  @IsIn(['disable', 'require', 'verify-full'])
+  POSTGRES_SSL: 'disable' | 'require' | 'verify-full' = 'disable';
+
+  /** Optional CA bundle (PEM, literal \n allowed) used with verify-full. */
+  @IsString()
+  POSTGRES_SSL_CA: string = '';
+
   /** Orígenes permitidos, separados por coma. Vacío: sin CORS. */
   @IsString()
   CORS_ORIGINS: string = '';

@@ -120,8 +120,9 @@ evidencias locales de `.impeccable/` quedan fuera de Git. Las capturas citadas
 en documentos históricos pueden no estar incluidas en el repositorio.
 # Real case reads (BE-010)
 
-Open `/?access=real` for server sign-in, case reference search, and read-only
-detail. Existing demo accounts and actions remain separate; they do not provide
+Open the public root (`/`) for server sign-in, case reference search, and
+read-only detail. The fully simulated prototype remains reachable at
+`?access=demo`; its demo accounts and actions stay separate and do not provide
 backend access. The browser keeps no password or session token in local storage.
 
 The browser uses same-origin `/api/v1/`. In development, setting

@@ -1,0 +1,119 @@
+worker_processes 1;
+pid /tmp/nginx.pid;
+error_log /dev/stderr warn;
+
+events {
+  worker_connections 512;
+}
+
+http {
+  include /etc/nginx/mime.types;
+  default_type application/octet-stream;
+
+  access_log off;
+  sendfile on;
+  server_tokens off;
+  client_max_body_size 12m;
+
+  client_body_temp_path /tmp/nginx/client_body;
+  proxy_temp_path /tmp/nginx/proxy;
+  fastcgi_temp_path /tmp/nginx/fastcgi;
+  uwsgi_temp_path /tmp/nginx/uwsgi;
+  scgi_temp_path /tmp/nginx/scgi;
+
+  gzip on;
+  gzip_types application/javascript application/json image/svg+xml text/css;
+  gzip_min_length 1024;
+
+  # Public traffic reaches Render through Cloudflare, which appends to any
+  # caller-supplied X-Forwarded-For. Its leftmost entry is therefore attacker-
+  # controlled and must not key the login limit. CF-Connecting-IP is a single
+  # address written by Cloudflare, and Cloudflare rejects requests that try to
+  # supply it themselves (error 1000). Accept only one address here; a missing
+  # or malformed value becomes empty, so the API fails closed to a shared
+  # bucket instead of trusting a forged chain.
+  map $http_cf_connecting_ip $trasu_client_ip {
+    default "";
+    ~^(?<client>[0-9A-Fa-f:.]+)$ $client;
+  }
+
+  server {
+    listen ${TRASU_PUBLIC_PORT};
+    server_name _;
+    root /app/frontend/dist;
+    index index.html;
+
+    # Protected validation stage: the gate stays until the per-client login
+    # limit is verified at the edge from two independent networks. Removing it
+    # earlier would expose the real login before the quota is trustworthy.
+    auth_basic "TRASU closed G2 preview";
+    auth_basic_user_file /etc/secrets/g2.htpasswd;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # The API is reachable only from this proxy on loopback. Every proxied
+    # request overwrites client-supplied forwarding and proof headers, so an
+    # external caller cannot impersonate the trusted terminator.
+    location = /health {
+      auth_basic off;
+      proxy_pass http://127.0.0.1:${TRASU_API_PORT}/health;
+      proxy_http_version 1.1;
+      proxy_set_header Connection "";
+      proxy_set_header Authorization "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-For $trasu_client_ip;
+      proxy_set_header X-TRASU-Client-IP $trasu_client_ip;
+      proxy_set_header X-TRASU-Proxy-Proof "${AUTH_LOOPBACK_PROXY_SECRET}";
+      proxy_connect_timeout 5s;
+      proxy_read_timeout 10s;
+    }
+
+    location /api/ {
+      proxy_pass http://127.0.0.1:${TRASU_API_PORT};
+      proxy_http_version 1.1;
+      proxy_set_header Connection "";
+      proxy_set_header Authorization "";
+      proxy_hide_header Cache-Control;
+      add_header Cache-Control "private, no-store" always;
+      add_header X-Content-Type-Options nosniff always;
+      add_header X-Frame-Options DENY always;
+      add_header Referrer-Policy no-referrer always;
+      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-For $trasu_client_ip;
+      proxy_set_header X-TRASU-Client-IP $trasu_client_ip;
+      proxy_set_header X-TRASU-Proxy-Proof "${AUTH_LOOPBACK_PROXY_SECRET}";
+      proxy_connect_timeout 5s;
+      proxy_read_timeout 60s;
+    }
+
+    # Under /api/docs in development only; never served from this image.
+    location /api/docs {
+      return 404;
+    }
+
+    location /assets/ {
+      try_files $uri =404;
+      add_header Cache-Control "private, no-store" always;
+      add_header X-Content-Type-Options nosniff always;
+    }
+
+    location / {
+      try_files $uri $uri/ /index.html;
+      add_header Cache-Control "private, no-store" always;
+      add_header X-Content-Type-Options nosniff always;
+      add_header X-Frame-Options DENY always;
+      add_header Referrer-Policy no-referrer always;
+      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    }
+
+    location ~ /\. {
+      deny all;
+    }
+  }
+}

@@ -83,7 +83,7 @@ test("G2: authenticated Chrome reads real cases and keeps state across a backend
 
   try {
     await startBackend()
-    await page.goto("/?access=real")
+    await page.goto("/")
     await page.getByLabel("Usuario", { exact: true }).fill("synthetic-g2")
     await page.getByLabel("Contraseña", { exact: true }).fill("not-the-fixture-password")
     const failedLogin = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/auth/login")
