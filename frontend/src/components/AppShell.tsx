@@ -86,22 +86,24 @@ export function AppShell({
   onHelp,
   onTour,
   onLogout,
+  serverSession,
 }: {
   children: ReactNode
   activeItem: NavigationId
-  actor: Actor
+  actor?: Actor
   menuOpen: boolean
   sidebarCollapsed: boolean
   workspaceName: string
-  onActorChange: (actor: Actor) => void
+  onActorChange?: (actor: Actor) => void
   onNavigate: (item: NavigationId) => void
   onMenuToggle: () => void
   onSidebarToggle: () => void
   onHelp?: () => void
   onTour?: () => void
   onLogout?: () => void
+  serverSession?: { roles: readonly string[]; availableNavigation: readonly NavigationId[] }
 }) {
-  const navigation = demonstrationNavigation.filter(
+  const navigation = serverSession ? demonstrationNavigation : demonstrationNavigation.filter(
     (item) =>
       item.visible &&
       ((item.id !== "pending" && item.id !== "locate") ||
@@ -153,11 +155,11 @@ export function AppShell({
           </div>
         </div>
         <div className="topbar__context">
-          <div className="demo-profile-control" data-tour="profile">
+          {!serverSession && <div className="demo-profile-control" data-tour="profile">
             <span>Solo demostración</span>
             <SelectField
               label="Actor de prueba"
-              onChange={(event) => onActorChange(event.target.value as Actor)}
+              onChange={(event) => onActorChange?.(event.target.value as Actor)}
               options={[
                 { value: "analyst", label: "Analista · STK-02" },
                 { value: "supervisor", label: "Supervisor · STK-01" },
@@ -176,12 +178,12 @@ export function AppShell({
                 },
                 { value: "auditor", label: "Auditor · STK-09" },
               ]}
-              value={actor}
+              value={actor ?? "analyst"}
             />
-          </div>
+          </div>}
           <div className="user-summary">
             <div aria-hidden="true" className="avatar">
-              {isSupervisor
+              {serverSession ? "TR" : isSupervisor
                 ? "S01"
                 : isReviewer
                   ? "R03"
@@ -197,7 +199,7 @@ export function AppShell({
             </div>
             <div>
               <strong>
-                {isSupervisor
+                {serverSession ? "Cuenta autenticada" : isSupervisor
                   ? "Supervisor DEMO-001"
                   : isReviewer
                     ? "Revisor DEMO-003"
@@ -211,20 +213,22 @@ export function AppShell({
                             ? "Auditor DEMO-009"
                             : "Usuario DEMO-014"}
               </strong>
-              <span>Sesión de demostración · sin autenticación real</span>
+              <span>{serverSession ? `Roles de sesión: ${serverSession.roles.join(", ") || "sin roles"}` : "Sesión de demostración · sin autenticación real"}</span>
             </div>
           </div>
-          <Button variant="secondary" aria-label="Ayuda y guías" onClick={onHelp} data-tour="help" icon={<CircleHelp size={18} aria-hidden="true" />}>Ayuda y guías</Button>
-          <Button className="tour-header-control" variant="quiet" onClick={onTour}>Recorrido</Button>
+          {!serverSession && <>
+            <Button variant="secondary" aria-label="Ayuda y guías" onClick={onHelp} data-tour="help" icon={<CircleHelp size={18} aria-hidden="true" />}>Ayuda y guías</Button>
+            <Button className="tour-header-control" variant="quiet" onClick={onTour}>Recorrido</Button>
+          </>}
           <Button
             disabled={!onLogout}
             onClick={onLogout}
-            aria-label="Salir de la demostración"
+            aria-label={serverSession ? "Cerrar sesión" : "Salir de la demostración"}
             icon={<LogOut size={17} />}
-            title="Finalizar la sesión de demostración"
+            title={serverSession ? "Cerrar sesión" : "Finalizar la sesión de demostración"}
             variant="quiet"
           >
-            Salir
+            {serverSession ? "Cerrar sesión" : "Salir"}
           </Button>
         </div>
       </header>
@@ -247,10 +251,13 @@ export function AppShell({
           </IconButton>
         </div>
         <nav aria-label="Navegación principal" className="nav-list" data-tour="navigation">
-          {navigation.map((item) => (
+          {navigation.map((item) => {
+            const disabled = serverSession && !serverSession.availableNavigation.includes(item.id as NavigationId)
+            return (
             <button
-              aria-label={item.label}
-              title={sidebarCollapsed ? item.label : undefined}
+              aria-label={disabled ? `${item.label} (no disponible)` : item.label}
+              title={disabled ? `${item.label}: no disponible` : sidebarCollapsed ? item.label : undefined}
+              disabled={disabled}
               aria-current={activeItem === item.id ? "page" : undefined}
               className="nav-item"
               key={item.id}
@@ -258,20 +265,22 @@ export function AppShell({
               type="button"
             >
               {item.icon}
-              <span>{item.label}</span>
+              <span>{item.label}{disabled && <small> · No disponible</small>}</span>
             </button>
-          ))}
+            )
+          })}
         </nav>
-        <div className="sidebar__assistance">
+        {!serverSession && <div className="sidebar__assistance">
           <button type="button" onClick={onHelp} aria-label="Consultar asistencia">
             <CircleHelp size={20} aria-hidden="true" />
             <span><strong>Trabaja con orientación</strong><small>Solo cuando la necesites</small></span>
           </button>
-        </div>
+        </div>}
         <div className="sidebar__note">
           <span className="sidebar__note-dot" />
           <p>
-            Entorno de demostración.<br />Sin conexión institucional.
+            {serverSession ? <>Validación G2 · datos ficticios.<br />Solo consulta de expedientes.</> :
+              <>Entorno de demostración.<br />Sin conexión institucional.</>}
           </p>
         </div>
       </aside>

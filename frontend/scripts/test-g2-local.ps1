@@ -2,7 +2,9 @@
 param(
   [string]$Node = 'node',
   [int]$FrontendPort = 5188,
-  [int]$BackendPort = 3018
+  [int]$BackendPort = 3018,
+  [ValidateSet('desktop', 'mobile')]
+  [string]$Project = 'desktop'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,7 +79,7 @@ try {
       Start-Sleep -Milliseconds 250
     }
     if (!$ready) { throw 'Vite did not become ready.' }
-    & $nodePath node_modules/playwright/cli.js test tests/g2-postgres.spec.ts --project=desktop --workers=1 --reporter=line --trace=off --output $output
+    & $nodePath node_modules/playwright/cli.js test tests/g2-postgres.spec.ts "--project=$Project" --workers=1 --reporter=line --trace=off --output $output
     if ($LASTEXITCODE) { throw 'Chrome-to-PostgreSQL walkthrough failed.' }
   } finally { Pop-Location }
 

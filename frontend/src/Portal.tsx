@@ -14,7 +14,7 @@ export default function Portal() {
   if (new URLSearchParams(window.location.search).get("access") === "demo") {
     return <DemoPortal />
   }
-  return <CaseApiWorkspace />
+  return <div className="portal-root"><CaseApiWorkspace /></div>
 }
 
 function DemoPortal() {

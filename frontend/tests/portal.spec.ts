@@ -20,6 +20,19 @@ async function enter(page: Page, username = "demo.analista") {
   await expect(page.getByRole("button", { name: "Ayuda y guías", exact: true })).toBeVisible()
 }
 
+test("demo sign-in never calls the server auth API", async ({ page }) => {
+  const authRequests: string[] = []
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith("/api/v1/auth/")) authRequests.push(path)
+  })
+  await enter(page)
+  await page.getByRole("button", { name: "Ahora no", exact: true }).click()
+  await expect(page.locator(".portal-root .workspace")).toBeVisible()
+  await expect(page.locator(".user-summary")).toContainText("Sesión de demostración · sin autenticación real")
+  expect(authRequests).toEqual([])
+})
+
 test("portada sin datos internos, usable y accesible", async ({ page }, testInfo) => {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
-import { Brand } from "../components/Brand"
-import { Alert, Button, Heading, Panel } from "../components/system"
+import { useEffect, useRef, useState } from "react"
+import { ArrowLeft, ArrowRight, CalendarClock, ClipboardList, Search, UserRound } from "lucide-react"
+import { AppShell } from "../components/AppShell"
+import { Alert, Breadcrumbs, Button, DataTable, Heading, Panel, PanelHeader, SearchField } from "../components/system"
+import { AccessView } from "./AccessView"
 import {
   CaseApiError,
   findCases,
@@ -13,6 +15,7 @@ import {
 } from "../data/case-api"
 
 type PageResult = Awaited<ReturnType<typeof findCases>>
+type Session = Awaited<ReturnType<typeof getCaseSession>>
 
 function hasStatus(error: unknown, status: number) {
   return error instanceof CaseApiError && error.status === status
@@ -29,9 +32,9 @@ function readError(error: unknown) {
 }
 
 export function CaseApiWorkspace() {
-  const [session, setSession] = useState<"checking" | "signed-out" | "signed-in">("checking")
-  const [login, setLogin] = useState("")
-  const [password, setPassword] = useState("")
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [query, setQuery] = useState("")
   const [submitted, setSubmitted] = useState("")
   const [results, setResults] = useState<PageResult | null>(null)
@@ -43,10 +46,10 @@ export function CaseApiWorkspace() {
   useEffect(() => {
     const controller = new AbortController()
     void getCaseSession(controller.signal).then(
-      () => setSession("signed-in"),
+      setSession,
       (reason: unknown) => {
         if (controller.signal.aborted) return
-        setSession("signed-out")
+        setSession(null)
         if (!hasStatus(reason, 401)) setError("No fue posible verificar la sesión.")
       },
     )
@@ -58,28 +61,20 @@ export function CaseApiWorkspace() {
   }, [detail])
 
   function signedOut() {
-    setSession("signed-out")
+    setSession(null)
+    setMenuOpen(false)
     setResults(null)
     setDetail(null)
     setQuery("")
     setSubmitted("")
-    setLogin("")
-    setPassword("")
   }
 
-  async function signIn(event: FormEvent) {
-    event.preventDefault()
-    if (busy) return
-    setBusy(true)
+  async function signIn(login: string, password: string) {
     setError("")
     try {
-      await loginCaseSession(login.trim(), password)
-      setSession("signed-in")
+      setSession(await loginCaseSession(login, password))
     } catch (reason) {
-      setError(hasStatus(reason, 401) ? "Usuario o contraseña incorrectos." : "No fue posible iniciar sesión. Intenta nuevamente.")
-    } finally {
-      setPassword("")
-      setBusy(false)
+      return hasStatus(reason, 401) ? "Usuario o contraseña incorrectos." : "No fue posible iniciar sesión. Intenta nuevamente."
     }
   }
 
@@ -128,89 +123,91 @@ export function CaseApiWorkspace() {
     }
   }
 
-  if (session !== "signed-in") {
+  if (session === undefined) {
     return (
       <main className="access-page">
-        <aside className="access-story"><Brand light /><div><h2>Consulta de expedientes</h2><p>Acceso con una cuenta del servidor.</p></div></aside>
-        <section className="access-content" aria-labelledby="case-access-title">
-          <a className="text-button access-back" href="?access=demo">Ver la demostración simulada (datos ficticios)</a>
-          <div className="access-form-wrap">
-            <h1 id="case-access-title">Accede a tu espacio</h1>
-            <p className="access-subtitle">Las cuentas de demostración no funcionan en este acceso.</p>
-            {error && <p className="access-error" role="alert">{error}</p>}
-            {session === "checking" ? <p role="status">Verificando sesión…</p> : (
-              <form onSubmit={signIn} aria-busy={busy}>
-                <label className="access-field" htmlFor="case-login">Usuario</label>
-                <input id="case-login" autoComplete="username" value={login} onChange={(event) => setLogin(event.target.value)} required maxLength={128} disabled={busy} />
-                <label className="access-field" htmlFor="case-password">Contraseña</label>
-                <input id="case-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required maxLength={512} disabled={busy} />
-                <Button type="submit" className="access-submit" disabled={busy}>Iniciar sesión</Button>
-              </form>
-            )}
-          </div>
-        </section>
+        <section className="access-content"><p role="status">Verificando sesión…</p></section>
       </main>
     )
   }
+  if (!session) return <AccessView notice={error} onAuthenticate={signIn} />
 
   return (
     <div className="app-experience">
-      <main className="workspace-main" aria-busy={busy}>
-        <Button onClick={() => void signOut()} disabled={busy} variant="secondary">Cerrar sesión</Button>
-        <Alert title="Vista real conectada al servidor">
-          Inicio de sesión, búsqueda y detalle de expedientes son reales. Las demás pantallas del prototipo son demostrativas y siguen en <a href="?access=demo">la demostración simulada</a>.
-        </Alert>
+      <AppShell activeItem="locate" workspaceName="Consulta de expedientes"
+        serverSession={{ roles: session.roles, availableNavigation: ["locate"] }}
+        menuOpen={menuOpen} sidebarCollapsed={sidebarCollapsed}
+        onMenuToggle={() => setMenuOpen((open) => !open)}
+        onSidebarToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
+        onNavigate={() => { setMenuOpen(false); if (!busy) setDetail(null) }}
+        onLogout={busy ? undefined : () => void signOut()}>
+        <div className="page" aria-busy={busy}>
         {error && <div role="alert"><Alert title="Consulta no disponible">{error}</Alert></div>}
         {busy && <p role="status">Cargando…</p>}
         {detail ? (
           <>
-            <Button variant="quiet" onClick={() => setDetail(null)}>Volver a la búsqueda</Button>
+            <Breadcrumbs items={["TRASU", "Localizar expedientes", referenceOf(detail)]} />
+            <Button className="back-button" icon={<ArrowLeft size={17} />} variant="quiet" onClick={() => setDetail(null)}>Volver a la búsqueda</Button>
             <div className="detail-heading" ref={detailHeading}>
-              <h1 tabIndex={-1}>{referenceOf(detail)}</h1>
+              <div>
+                <h1 className="heading heading--1" tabIndex={-1}>{referenceOf(detail)}</h1>
+                <p>Detalle operativo de lectura. Esta consulta no modifica el expediente.</p>
+              </div>
             </div>
-            <Panel>
-              <p>{detail.operationalSummary ?? "Sin resumen operativo"}</p>
-              <p>Responsables vigentes: {detail.currentHolders.map((holder) => holder.displayName).join(", ") || "Sin responsables"}</p>
-            </Panel>
-            <ReadSection title="Referencias" rows={detail.references.map((item) => ({ id: item.id, text: item.originalReference }))} />
-            <ReadSection title="Historial de responsabilidad" rows={detail.responsibilityHistory.map((item) => ({ id: item.id, text: item.holderName }))} />
-            <ReadSection title="Incidencias" rows={detail.incidences.map((item) => ({ id: item.id, text: item.summary }))} />
-            <ReadSection title="Referencias documentales" rows={detail.institutionalDocuments.map((item) => ({ id: item.id, text: item.externalReference }))} />
+            <section className="detail-summary" aria-label="Resumen del expediente">
+              <div><UserRound size={18} aria-hidden="true" /><span>Responsables vigentes</span><strong>{detail.currentHolders.map((holder) => holder.displayName).join(", ") || "Sin responsables"}</strong></div>
+              <div><ClipboardList size={18} aria-hidden="true" /><span>Resumen operativo</span><strong>{detail.operationalSummary ?? "Sin resumen operativo"}</strong></div>
+              <div><CalendarClock size={18} aria-hidden="true" /><span>Última actualización</span><strong>{formatDate(detail.updatedAt)}</strong></div>
+            </section>
+            <div className="detail-main">
+              <ReadSection title="Referencias" rows={detail.references.map((item) => ({ id: item.id, text: item.originalReference }))} />
+              <ReadSection title="Historial de responsabilidad" rows={detail.responsibilityHistory.map((item) => ({ id: item.id, text: `${item.holderName} · ${formatDate(item.startedAt)}` }))} />
+              <ReadSection title="Incidencias" rows={detail.incidences.map((item) => ({ id: item.id, text: item.summary }))} />
+              <ReadSection title="Referencias documentales" rows={detail.institutionalDocuments.map((item) => ({ id: item.id, text: item.externalReference }))} />
+            </div>
           </>
         ) : (
           <>
-            <Heading level={1}>Localizar expedientes</Heading>
-            <Panel>
-              <form onSubmit={(event) => { event.preventDefault(); void loadPage(query.trim(), 1) }}>
-                <label htmlFor="case-reference">Referencia del expediente</label>
-                <input id="case-reference" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={256} disabled={busy} />
-                <Button type="submit" disabled={busy}>Buscar</Button>
+            <Breadcrumbs items={["TRASU", "Localizar expedientes"]} />
+            <div className="page-title pending-title"><div>
+              <span className="eyebrow">Consulta autorizada · datos ficticios</span>
+              <Heading level={1}>Localizar expedientes</Heading>
+            </div></div>
+            <div className="demo-notice" role="note"><span>G2</span><p>Consulta conectada al servidor. Los demás módulos aún no están disponibles en este espacio.</p></div>
+            <Panel className="locator-panel">
+              <PanelHeader title="Criterios de localización" />
+              <form className="locator-filters" role="search" onSubmit={(event) => { event.preventDefault(); void loadPage(query.trim(), 1) }}>
+                <SearchField label="Referencia del expediente" placeholder="Referencia del expediente" value={query} onChange={(event) => setQuery(event.target.value.slice(0, 256))} />
+                <Button type="submit" disabled={busy} icon={<Search size={17} />}>Buscar</Button>
               </form>
-            </Panel>
             {results && (
-              <Panel>
-                <p role="status">{results.total === 0 ? "No se encontraron expedientes." : `Resultados: ${results.total}`}</p>
-                <table>
-                  <thead><tr><th scope="col">Referencia</th><th scope="col">Responsable vigente</th><th scope="col">Acción</th></tr></thead>
-                  <tbody>{results.data.map((item) => (
-                    <tr key={item.id}>
-                      <td>{referenceOf(item)}</td><td>{item.currentHolders.map((holder) => holder.displayName).join(", ") || "Sin responsables"}</td>
-                      <td><Button variant="quiet" disabled={busy} onClick={() => void openCase(item.id)}>Ver expediente</Button></td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+              <div className="locator-results">
+                <div className="results-heading" role="status">{results.total === 0 ? "No se encontraron expedientes." : `Resultados: ${results.total}`}</div>
+                {results.data.length > 0 && <DataTable columns={["Referencia", "Responsable vigente", "Acción"]} rows={results.data.map((item) => [
+                  <strong>{referenceOf(item)}</strong>,
+                  item.currentHolders.map((holder) => holder.displayName).join(", ") || "Sin responsables",
+                  <Button variant="quiet" disabled={busy} icon={<ArrowRight size={15} />} onClick={() => void openCase(item.id)}>Ver expediente</Button>,
+                ])} />}
                 {results.page > 1 && <Button onClick={() => void loadPage(submitted, results.page - 1)}>Anterior</Button>}
                 {results.page * results.limit < results.total && <Button onClick={() => void loadPage(submitted, results.page + 1)}>Siguiente</Button>}
-              </Panel>
+              </div>
             )}
+            </Panel>
           </>
         )}
-      </main>
+        </div>
+      </AppShell>
     </div>
   )
 }
 
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Lima" }).format(new Date(value))
+}
+
 function ReadSection({ title, rows }: { title: string; rows: { id: string; text: string }[] }) {
   if (!rows.length) return null
-  return <Panel><Heading level={2}>{title}</Heading><ul>{rows.map((row) => <li key={row.id}>{row.text}</li>)}</ul></Panel>
+  return <Panel className="detail-section"><PanelHeader title={title} /><div className="detail-section__body">
+    <ul>{rows.map((row) => <li key={row.id}>{row.text}</li>)}</ul>
+  </div></Panel>
 }

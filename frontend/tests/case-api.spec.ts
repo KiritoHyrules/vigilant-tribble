@@ -54,9 +54,21 @@ test("uses the API for sign-in, search, detail and logout", async ({ page }) => 
   })
 
   await page.goto("/")
+  await expect(page.locator(".portal-root .access-page")).toBeVisible()
   await page.getByLabel("Usuario", { exact: true }).fill("synthetic-g2")
   await page.getByLabel("Contraseña", { exact: true }).fill("only-for-this-test")
   await page.getByRole("button", { name: "Iniciar sesión" }).click()
+  await expect(page.locator(".portal-root .app-experience .app-shell")).toBeVisible()
+  await expect(page.locator(".workspace > .page")).toBeVisible()
+  if (test.info().project.name === "mobile") {
+    await page.getByRole("button", { name: "Abrir navegación" }).click()
+  }
+  const navigation = page.getByRole("navigation", { name: "Navegación principal" })
+  await expect(navigation.getByRole("button", { name: "Localizar expedientes" })).toBeVisible()
+  await expect(navigation.getByRole("button", { name: /Intervenciones técnicas/ })).toBeDisabled()
+  if (test.info().project.name === "mobile") {
+    await navigation.getByRole("button", { name: "Localizar expedientes" }).click()
+  }
   await page.getByLabel("Referencia del expediente").fill("SYNTHETIC")
   await page.getByRole("button", { name: "Buscar" }).click()
   await openCaseDetail(page, record.primaryReference.originalReference)
