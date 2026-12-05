@@ -2,6 +2,7 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 import { AccessPolicy } from '../../common/security/access-policy';
 import type { CurrentActor } from '../../common/security/current-actor';
+import { operationsActions } from '../operations/operations.codes';
 import { AuditEvent, type AuditKind, type AuditSnapshot } from './audit.entity';
 
 const resources: Readonly<Record<string, string>> = {
@@ -11,6 +12,10 @@ const resources: Readonly<Record<string, string>> = {
   'reassignment:request': 'reassignment_request',
   'reassignment:decide': 'reassignment_request',
   'audit:read': 'audit_event',
+  [operationsActions.open]: 'operations',
+  [operationsActions.verify]: 'operations',
+  [operationsActions.close]: 'operations',
+  [operationsActions.read]: 'operations',
   'auth:login': 'account',
   'auth:logout': 'account',
 };
@@ -210,7 +215,7 @@ export class AuditService {
     return this.database.transaction((tx) => this.recordEvent(tx, event));
   }
 
-  /** Consumers perform their own resource authorization inside the callback. */
+  /** Consumers are responsible for authorizing the data selected for the read. */
   async mandatoryRead<T>(
     event: Omit<AuditEventInput, 'kind' | 'resultCode' | 'consultedEventIds'>,
     selectAuthorized: (
