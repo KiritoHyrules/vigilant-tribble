@@ -44,7 +44,7 @@ export async function loginCaseSession(login: string, password: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ login, password }),
   })
-  await getCaseSession()
+  return getCaseSession()
 }
 
 export async function getCaseSession(signal?: AbortSignal) {
@@ -53,7 +53,7 @@ export async function getCaseSession(signal?: AbortSignal) {
   if (typeof actor.id !== "string" || !Array.isArray(actor.roles)) {
     throw new CaseApiError(502)
   }
-  return actor
+  return { id: actor.id, roles: actor.roles }
 }
 
 export async function logoutCaseSession() {

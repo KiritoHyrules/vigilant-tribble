@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { spawn, type ChildProcess } from "node:child_process"
 import { get } from "node:http"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { openCaseDetail } from "./support/case-navigation"
 
@@ -10,9 +11,8 @@ const apiPort = process.env.TRASU_DEV_API_PORT
 const backendDirectory = fileURLToPath(new URL("../../backend/", import.meta.url))
 
 test.skip(process.env.TRASU_G2_E2E !== "1", "Requires a disposable PostgreSQL fixture and a loopback dev proxy.")
-test.skip(({ isMobile }) => isMobile, "The real infrastructure walkthrough runs once in desktop Chrome.")
 
-test("G2: authenticated Chrome reads real cases and keeps state across a backend restart", async ({ page }) => {
+test("G2: authenticated Chrome reads real cases and keeps state across a backend restart", async ({ page, isMobile }, info) => {
   test.setTimeout(90_000)
   expect(fixture && password && apiPort).toBeTruthy()
   const { visible, hidden } = JSON.parse(fixture!) as { visible: string; hidden: string }
@@ -81,9 +81,29 @@ test("G2: authenticated Chrome reads real cases and keeps state across a backend
     await expect(page.getByText("G2-SYNTHETIC-HIDDEN", { exact: true })).toHaveCount(0)
   }
 
+  const captures = process.env.TRASU_G2_CAPTURES
+  async function capture(name: string) {
+    if (captures) await page.screenshot({ path: join(captures, `${info.project.name}-${name}.png`), animations: "disabled", fullPage: true })
+  }
+
   try {
+    if (captures) {
+      await page.goto("/?access=demo")
+      await page.getByRole("button", { name: "Acceder al sistema", exact: true }).click()
+      await capture("original-login")
+      await page.getByRole("button", { name: "Completar datos de prueba" }).click()
+      await page.getByRole("button", { name: "Entrar a la demostración", exact: true }).click()
+      await page.getByRole("button", { name: "Ahora no", exact: true }).click()
+      if (isMobile) await page.getByRole("button", { name: "Abrir navegación" }).click()
+      await page.getByRole("navigation", { name: "Navegación principal" })
+        .getByRole("button", { name: "Localizar expedientes" }).click()
+      await expect(page.getByRole("heading", { name: "Localizar expedientes", exact: true })).toBeVisible()
+      await capture("original-workspace")
+    }
     await startBackend()
     await page.goto("/")
+    await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible()
+    await capture("connected-login")
     await page.getByLabel("Usuario", { exact: true }).fill("synthetic-g2")
     await page.getByLabel("Contraseña", { exact: true }).fill("not-the-fixture-password")
     const failedLogin = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/auth/login")
@@ -94,9 +114,18 @@ test("G2: authenticated Chrome reads real cases and keeps state across a backend
     const validLogin = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/auth/login")
     await page.getByRole("button", { name: "Iniciar sesión" }).click()
     expect((await validLogin).status()).toBe(204)
+    await expect(page.locator(".portal-root .app-shell")).toBeVisible()
+    if (isMobile) {
+      await page.getByRole("button", { name: "Abrir navegación" }).click()
+      await expect(page.getByRole("button", { name: /Intervenciones técnicas/ })).toBeDisabled()
+      await page.getByRole("navigation", { name: "Navegación principal" })
+        .getByRole("button", { name: "Localizar expedientes" }).click()
+    }
     await search()
+    await capture("connected-workspace")
     await openCaseDetail(page, "G2-SYNTHETIC-VISIBLE")
     await expect(page.getByText("Resumen sintético G2")).toBeVisible()
+    await capture("connected-detail")
     const denied = await page.request.get(`/api/v1/cases/${hidden}`)
     expect(denied.status()).toBe(404)
     expect(await denied.text()).not.toContain("Expediente fuera de alcance")
