@@ -17,6 +17,7 @@ import type {
   ReviewTask,
 } from "../data/documents"
 import type { Expedient } from "../data/expedients"
+import type { createDocumentProject } from "../data/document-api"
 import {
   Alert,
   Badge,
@@ -29,19 +30,13 @@ import {
   SearchField,
   SelectField,
 } from "../components/system"
+import {
+  DocumentVersionApiPanel,
+  type DocumentVersionApiProps,
+} from "./DocumentVersionApiPanel"
+import { DocumentPdfForm } from "./DocumentCandidateForm"
 
-export function DocumentWorkspace({
-  actor,
-  record,
-  documents,
-  reviews,
-  activeVersionId,
-  notice,
-  onBack,
-  onSelectVersion,
-  onSubmitReview,
-  onSubsanate,
-}: {
+type DemoDocumentWorkspaceProps = {
   actor: Actor
   record: Expedient
   documents: ExpedientDocument[]
@@ -55,7 +50,60 @@ export function DocumentWorkspace({
     version: DocumentVersion,
   ) => void
   onSubsanate: (document: ExpedientDocument, version: DocumentVersion) => void
-}) {
+}
+
+export type DocumentRegistrationProps = Pick<
+  DocumentVersionApiProps,
+  "caseReference" | "onBack"
+> & {
+  registrationCaseId: string
+  /** Adaptador de escritura que solo inyecta la integración autorizada. */
+  onCreateProject?: typeof createDocumentProject
+}
+
+export function DocumentWorkspace(
+  props: DemoDocumentWorkspaceProps | DocumentVersionApiProps | DocumentRegistrationProps,
+) {
+  if ("registrationCaseId" in props) {
+    const { registrationCaseId, caseReference, onBack, onCreateProject } = props
+    return (
+      <>
+        <Breadcrumbs items={["TRASU", caseReference, "Registro documental"]} />
+        <Button className="back-button" icon={<ArrowLeft size={17} />} onClick={onBack} variant="quiet">
+          Volver al detalle del expediente
+        </Button>
+        <div className="page-title">
+          <Heading level={1}>Registro documental</Heading>
+        </div>
+        <Panel className="form-panel">
+          <DocumentPdfForm
+            key={registrationCaseId}
+            title="Registrar proyecto documental"
+            save={onCreateProject && ((pdf) => onCreateProject(registrationCaseId, pdf))}
+          />
+        </Panel>
+      </>
+    )
+  }
+  if ("apiSelection" in props) {
+    const { caseId, projectId, versionId } = props.apiSelection
+    return <DocumentVersionApiPanel key={`${caseId}/${projectId}/${versionId}`} {...props} />
+  }
+  return <DemoDocumentWorkspace {...props} />
+}
+
+function DemoDocumentWorkspace({
+  actor,
+  record,
+  documents,
+  reviews,
+  activeVersionId,
+  notice,
+  onBack,
+  onSelectVersion,
+  onSubmitReview,
+  onSubsanate,
+}: DemoDocumentWorkspaceProps) {
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState("all")
   const [loading, setLoading] = useState(false)
@@ -78,9 +126,9 @@ export function DocumentWorkspace({
       (status === "all" || version.status === status)
     )
   })
-  const active =
-    versions.find(({ version }) => version.id === activeVersionId) ??
-    versions.at(-1)
+  const active = activeVersionId === null
+    ? versions.at(-1)
+    : versions.find(({ version }) => version.id === activeVersionId)
   const activeReview = reviews.find(
     (review) =>
       review.documentId === active?.document.id &&

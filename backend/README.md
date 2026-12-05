@@ -217,6 +217,7 @@ without a queue (`503` on saturation), waits for qpdf to close, and uses a
 single, exclusively acquired temporary slot. See the [cleanup policy, binary
 setup and local measurements](../docs/i4-qpdf-local-results.md). The 0.1 CPU
 production gate remains open.
+See also the [I4 handoff](../docs/i4-documentary-integration.md).
 
 PostgreSQL preserves the original bytes and computes SHA-256; the database
 trigger protects submitted versions and immutable registration fields. A
@@ -233,6 +234,7 @@ change, before enforcing a rule.
 
 This service is not exposed over HTTP until document access and required audit
 rules are ratified. It does not send a version for review or trigger dispatch.
+The BE-009b review and subsanation rules are tested separately from persistence and do not trigger dispatch.
 
 ### Authorized case reads (partial BE-007b)
 

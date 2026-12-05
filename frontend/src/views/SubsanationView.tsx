@@ -1,6 +1,7 @@
 import { ArrowLeft, FilePlus2, Link2, Upload } from "lucide-react"
 import { useMemo, useState } from "react"
 import type { DocumentVersion, ExpedientDocument } from "../data/documents"
+import type { ExactDocumentVersion } from "../data/document-api"
 import {
   Alert,
   Badge,
@@ -13,6 +14,11 @@ import {
   SelectField,
   TextareaField,
 } from "../components/system"
+import {
+  DocumentVersionApiPanel,
+  type SubmittedDocumentVersionProps,
+} from "./DocumentVersionApiPanel"
+import { PdfField, useCandidateSubmission } from "./DocumentCandidateForm"
 
 export type ObservationAttention = {
   observationId: string
@@ -20,17 +26,175 @@ export type ObservationAttention = {
   note: string
 }
 
-export function SubsanationView({
-  document,
-  version,
-  onCancel,
-  onConfirm,
-}: {
+type DemoSubsanationProps = {
   document: ExpedientDocument
   version: DocumentVersion
   onCancel: () => void
   onConfirm: (fileName: string, attention: ObservationAttention[]) => void
-}) {
+}
+
+type AttentionDraft = {
+  observationId: string
+  status: "full" | "partial"
+  foundation: string
+}
+
+export type SubsanationDraft = {
+  sourceVersion: ExactDocumentVersion
+  pdf: File
+  attention: AttentionDraft[]
+}
+
+type SubsanationCandidate = {
+  /** Referencias proporcionadas para la versión de origen exacta. */
+  observations: readonly { id: string; text: string }[]
+  /** Entrega un borrador; no registra una sucesora ni acredita los cambios. */
+  onPrepare?: (draft: SubsanationDraft) => Promise<void>
+}
+
+export type SubsanationApiProps = SubmittedDocumentVersionProps & {
+  subsanationCandidate?: SubsanationCandidate
+}
+
+export function SubsanationView(
+  props: DemoSubsanationProps | SubsanationApiProps,
+) {
+  if ("apiSelection" in props) {
+    const { subsanationCandidate } = props
+    return (
+      <DocumentVersionApiPanel
+        {...props}
+        workflow={{
+          activity: "subsanation",
+          sha256: props.sha256,
+          editRevision: props.editRevision,
+          renderCandidate: subsanationCandidate && ((sourceVersion) => (
+            <SubsanationCandidateForm
+              key={JSON.stringify([sourceVersion, subsanationCandidate.observations.map(({ id }) => id)])}
+              sourceVersion={sourceVersion}
+              {...subsanationCandidate}
+            />
+          )),
+        }}
+      />
+    )
+  }
+  return (
+    <DemoSubsanationView
+      key={`${props.document.id}/${props.version.id}`}
+      {...props}
+    />
+  )
+}
+
+type AttentionField = Omit<AttentionDraft, "observationId" | "status"> & {
+  status: AttentionDraft["status"] | ""
+}
+
+function SubsanationCandidateForm({
+  sourceVersion,
+  observations,
+  onPrepare,
+}: SubsanationCandidate & { sourceVersion: ExactDocumentVersion }) {
+  const [pdf, setPdf] = useState<File | null>(null)
+  const [attention, setAttention] = useState<Record<string, AttentionField>>(() =>
+    Object.fromEntries(observations.map(({ id }) => [id, { status: "", foundation: "" }])),
+  )
+  const [fieldError, setFieldError] = useState<string>()
+  const { status, error, run } = useCandidateSubmission()
+  const partialCount = observations.filter(({ id }) => attention[id].status === "partial").length
+
+  function update(id: string, patch: Partial<AttentionField>) {
+    setFieldError(undefined)
+    setAttention((current) => ({ ...current, [id]: { ...current[id], ...patch } }))
+  }
+
+  return (
+    <form
+      className="form-layout subsanation-layout"
+      aria-busy={status === "pending"}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!onPrepare || !pdf) return
+        const selected = observations.flatMap<AttentionDraft>(({ id }) => {
+          const { status, foundation } = attention[id]
+          return status ? [{ observationId: id, status, foundation: foundation.trim() }] : []
+        })
+        if (!selected.length || selected.some(({ foundation }) => !foundation)) {
+          setFieldError("Selecciona al menos una observación y fundamenta cada atención declarada.")
+          return
+        }
+        void run(() => onPrepare({ sourceVersion, pdf, attention: selected }))
+      }}
+    >
+      <Panel className="form-panel">
+        <PanelHeader eyebrow={sourceVersion.versionId} title="Atención de observaciones" />
+        <fieldset aria-label="Atención de observaciones" className="attention-list min-w-0" disabled={status !== "idle"}>
+          {observations.length === 0 && <p>No hay observaciones referenciadas para esta versión.</p>}
+          {observations.map(({ id, text }) => (
+            <div key={id}>
+              <div className="attention-heading">
+                <Badge tone="amber">{id}</Badge>
+                <p>{text}</p>
+              </div>
+              <SelectField
+                label={`Tipo de atención · ${id}`}
+                value={attention[id].status}
+                options={[
+                  { value: "", label: "Sin atención declarada" },
+                  { value: "full", label: "Atención total declarada" },
+                  { value: "partial", label: "Atención parcial" },
+                ]}
+                onChange={({ target: { value } }) => update(id, {
+                  status: value === "full" || value === "partial" ? value : "",
+                })}
+              />
+              {attention[id].status && (
+                <TextareaField
+                  label={`Fundamentación · ${id}`}
+                  value={attention[id].foundation}
+                  onChange={(event) => update(id, { foundation: event.target.value })}
+                  placeholder={attention[id].status === "partial"
+                    ? "Describe qué se atendió y qué queda pendiente"
+                    : "Describe la atención declarada"}
+                  rows={3}
+                />
+              )}
+            </div>
+          ))}
+        </fieldset>
+      </Panel>
+      <Panel className="form-context">
+        <PanelHeader eyebrow="PDF de subsanación" title="Nueva versión sin numerar" />
+        <div className="form-body">
+          {!onPrepare && (
+            <Alert tone="info" title="Escritura deshabilitada">No se enviará el borrador al servidor.</Alert>
+          )}
+          <PdfField onSelect={setPdf} disabled={status !== "idle"} />
+          {partialCount > 0 && (
+            <p role="status">Atención parcial: {partialCount}. Quedan aspectos pendientes.</p>
+          )}
+          {(fieldError || error) && (
+            <Alert tone="error" title="Preparación no confirmada">{fieldError || error}</Alert>
+          )}
+          {status === "done" && <p role="status">Borrador de subsanación preparado.</p>}
+        </div>
+        <div className="form-footer">
+          <Button type="submit" disabled={!onPrepare || !pdf || status !== "idle" || !observations.length}>
+            {status === "pending" ? "Preparando subsanación…" : "Preparar subsanación"}
+          </Button>
+        </div>
+      </Panel>
+    </form>
+  )
+}
+
+function DemoSubsanationView({
+  document,
+  version,
+  onCancel,
+  onConfirm,
+}: DemoSubsanationProps) {
   const [fileName, setFileName] = useState("")
   const [error, setError] = useState("")
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -47,6 +211,9 @@ export function SubsanationView({
     Math.max(...document.versions.map((item) => item.number)) + 1
   }`
   const values = useMemo(() => Object.values(attention), [attention])
+  const partialCount = values.filter(
+    (item) => item.status === "Atención parcial",
+  ).length
 
   const review = () => {
     if (!fileName) {
@@ -240,6 +407,12 @@ export function SubsanationView({
             La nueva versión requerirá revisión y no marcará automáticamente las
             observaciones como conformes.
           </p>
+          {partialCount > 0 && (
+            <p>
+              Observaciones declaradas con atención parcial: {partialCount}.
+              Quedan pendientes.
+            </p>
+          )}
         </div>
       </Dialog>
     </>
