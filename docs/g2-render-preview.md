@@ -6,15 +6,17 @@ HEAD completo del PR #31. Reutiliza su Dockerfile, imagen de un solo origen
 y cinco migraciones de la línea base G2. No incluye migraciones de expedientes
 pendientes, documentos ni mantenimiento.
 
-La URL raíz sirve directamente el login real de TRASU; ya no hay ventana HTTP
-Basic ni Secret File `g2.htpasswd`. `/health` es la única ruta sin sesión. El
-resto de la API exige sesión, autorización por recurso y CSRF, y el API solo
-escucha en loopback. El límite de intentos de login es por cliente: nginx toma
-`CF-Connecting-IP`, la única dirección que Cloudflare escribe en el borde
-público y que rechaza si el cliente intenta imponerla (error 1000), la escribe
-en `X-TRASU-Client-IP` y la firma con `X-TRASU-Proxy-Proof`. No usa
-`X-Forwarded-For`: Cloudflare le agrega direcciones a una cadena que el cliente
-puede preparar, así que su primera entrada es falsificable. Si
+**Candidato protegido (etapa 1).** Este SHA conserva la ventana HTTP Basic y el
+Secret File `g2.htpasswd`: la raíz ya sirve el login real de TRASU, pero detrás
+de esa ventana. La ventana se retira en un incremento posterior, solo después de
+verificar el límite de login por cliente desde dos redes reales. `/health` es la
+única ruta sin autenticación. El resto de la API exige sesión, autorización por
+recurso y CSRF, y el API solo escucha en loopback. El límite de intentos de login
+es por cliente: nginx toma `CF-Connecting-IP`, la única dirección que Cloudflare
+escribe en el borde público y que rechaza si el cliente intenta imponerla (error
+1000), la escribe en `X-TRASU-Client-IP` y la firma con `X-TRASU-Proxy-Proof`. No
+usa `X-Forwarded-For`: Cloudflare le agrega direcciones a una cadena que el
+cliente puede preparar, así que su primera entrada es falsificable. Si
 `CF-Connecting-IP` falta o no es una sola dirección, el API falla cerrado a un
 cupo compartido. El tráfico por la red privada de Render no pasa por Cloudflare
 y podría imponer esa cabecera; este servicio no recibe tráfico de otros
@@ -33,11 +35,11 @@ está rotulada como tal. No habilitar auto-deploy.
    `g2-accounts.json` en UTF-8 sin BOM con el
    [formato del aprovisionador](deployment.md#6-cuentas-ficticias): una cuenta
    `g2-preview-analyst`, rol `analyst`, nombre ficticio y contraseña privada nueva.
-3. No se requiere hash ni Secret File de nginx: el acceso público es el login
-   real de TRASU. Mantener el secreto de proxy en
-   `AUTH_LOOPBACK_PROXY_SECRET` y la contraseña ficticia solo en la cuenta
-   aprovisionada. El contenedor ya no valida `g2.htpasswd`; si el Secret File
-   existe en Render, eliminarlo **después** de desplegar este commit (ver §3).
+3. Mantener el Secret File `g2.htpasswd` de la etapa protegida: este SHA lo
+   exige al arrancar y nginx lo usa para la ventana Basic. Mantener el secreto
+   de proxy en `AUTH_LOOPBACK_PROXY_SECRET` y la contraseña ficticia solo en la
+   cuenta aprovisionada. El Secret File se elimina en el incremento que retira
+   Basic Auth, después de verificar el borde (ver §3).
 
 ## 2. Migraciones y fixtures (no ejecutar sin autorización)
 
@@ -141,26 +143,30 @@ try {
    `AUTH_LOOPBACK_PROXY_SECRET` con un secreto base64url de 32 bytes (43
    caracteres), `CORS_ORIGINS` con el origen HTTPS exacto asignado y
    `AUTH_ALLOW_LOCAL_HTTP=false`. Mantener `TRASU_RUN_MIGRATIONS_ON_START=0`;
-   no subir `TRASU_PROVISION`, el JSON de cuentas ni otros permisos. No se
-   agrega ningún Secret File. No elegir opciones que disparen un deploy al
-   guardar si aún no está autorizado.
-3. Con autorización, desplegar manualmente el SHA aprobado. Confirmar en el
-   dashboard el SHA activo y que Auto-Deploy siga desactivado. `/health` debe
-   dar `200` sin sesión; `/` debe devolver el login real (`200`) y
-   `/api/v1/cases` debe dar `401` sin cookie. Con la cuenta ficticia: iniciar
-   sesión, buscar, abrir `G2-PREVIEW-VISIBLE`, comprobar que
+   no subir `TRASU_PROVISION`, el JSON de cuentas ni otros permisos. Mantener el
+   Secret File `g2.htpasswd` de la etapa protegida; no crear otros Secret Files.
+   No elegir opciones que disparen un deploy al guardar si aún no está
+   autorizado.
+3. Con autorización, desplegar manualmente el SHA protegido aprobado. Confirmar
+   en el dashboard el SHA activo y que Auto-Deploy siga desactivado. `/health`
+   debe dar `200` sin credenciales; `/` debe dar `401` sin credenciales y `200`
+   con las credenciales Basic, mostrando el login real de TRASU. `/api/v1/cases`
+   y `/api/v1/auth/session` deben dar `401` sin cookie. Con la cuenta ficticia:
+   iniciar sesión, buscar, abrir `G2-PREVIEW-VISIBLE`, comprobar que
    `G2-PREVIEW-HIDDEN` responde `404`, revisar la auditoría y cerrar sesión.
    `?access=demo` debe seguir mostrando la demostración simulada. Si una ruta de
-   datos queda abierta sin sesión, suspender la exposición. Antes de retirar
-   Basic Auth, comprobar el borde: una petición con `CF-Connecting-IP` impuesta
-   por el cliente debe dar `403` (error 1000 de Cloudflare) y una con
-   `X-Forwarded-For` falsa no debe cambiar el cupo. Desde una red, 12 intentos
-   fallidos deben terminar en `429`; desde otra red, el primer intento debe dar
-   `401` independiente. Si ambos comparten el `429`, el borde no está
-   entregando `CF-Connecting-IP` y no se retira Basic Auth. Después de
-   verificar, eliminar el Secret File `g2.htpasswd` en Render y volver a
-   desplegar el mismo SHA; el entrypoint ya no lo exige. No migrar ni revertir
-   Neon como parte del rollback del servicio.
+   datos queda abierta sin sesión, suspender la exposición.
+   Antes de retirar Basic Auth, comprobar el borde desde dos redes reales: una
+   petición con `CF-Connecting-IP` impuesta por el cliente debe dar `403` (error
+   1000 de Cloudflare) y una con `X-Forwarded-For` falsa no debe cambiar el
+   cupo. Doce intentos fallidos desde una red deben terminar en `429`; la otra
+   red debe conservar un `401` independiente en su primer intento. Sin
+   `CF-Connecting-IP`, o con una lista separada por comas, el cupo debe ser
+   compartido y restrictivo. Si ambas redes comparten el `429`, el borde no está
+   entregando `CF-Connecting-IP` y no se retira Basic Auth.
+   Solo después de esa verificación, desplegar el SHA que retira Basic Auth y su
+   guard del entrypoint, y eliminar el Secret File `g2.htpasswd`. No migrar ni
+   revertir Neon como parte del rollback del servicio.
 
 **Disponible:** G2 firmado por sesión y atribución: login, listado/búsqueda,
 detalle autorizado, ocultación y logout, con auditoría de lectura.

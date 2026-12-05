@@ -178,6 +178,27 @@ recursos ni se publicaron secretos.
   podría imponer la cabecera; este servicio no recibe llamadas de otros
   servicios del workspace. Basic Auth sigue activo en el servicio operativo y
   no se desplegó este candidato.
+- L22: Corrección de la secuencia de despliegue; reemplaza la premisa de L20/L21
+  de retirar Basic Auth antes de verificar el borde. El candidato con la raíz
+  abierta se conserva como etapa 2, no se despliega todavía. Se restauraron en
+  `deploy/nginx.conf.template` la ventana `auth_basic` con
+  `/etc/secrets/g2.htpasswd` y `auth_basic off` solo en `/health`; se restauró en
+  `deploy/entrypoint.sh` el guard que exige un Secret File SHA-512 crypt válido.
+  La identificación por `CF-Connecting-IP` de L21 no se modificó. Imagen local
+  `sha256:08a84b39b2c3046db719b6a12090f3b945c3b340cc99d120f248c3ba4f9c9925`;
+  `nginx -c /tmp/nginx/nginx.conf -t` correcto. Guards: sin Secret File y con un
+  archivo inválido, el contenedor falla cerrado con el mensaje esperado. Smoke
+  contra `trasu_g2_validation`: `/health` 200 sin credenciales; `/` 401 sin
+  Basic y 200 con Basic; `?access=demo` 200 con Basic; `/api/v1/cases` 401 sin
+  cookie; login 204; sesión con rol `analyst`; listado `total=1`; detalle visible
+  200; oculto 404; logout 204 y 401 después. Anti-suplantación: el mismo
+  `CF-Connecting-IP` con 12 `X-Forwarded-For` distintos dio `429` en el intento
+  13 y otro `CF-Connecting-IP` obtuvo `401`; sin `CF-Connecting-IP` y con
+  `X-Forwarded-For` variable, el cupo compartido dio `429`; una lista de
+  `CF-Connecting-IP` cayó en el cupo compartido; un `X-TRASU-Client-IP`
+  falsificado por el cliente se descartó (el cupo siguió al `CF-Connecting-IP`
+  nuevo). Falta la verificación del borde desde dos redes reales; hasta entonces
+  Basic Auth y el Secret File se conservan.
 
 ## Gates antes del despliegue público
 - BE-010 integrado y G2 acreditado sobre `8146861`: cumplido.
