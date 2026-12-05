@@ -209,10 +209,12 @@ restricted participant and case references. The internal service creates a
 project and its first version atomically, reads an exact version within its
 project, and writes a changed draft only at its expected edit revision.
 Writes reject empty or oversized input (10 MiB maximum) and require a
-`DocumentPdfValidator` in addition to the header and `%%EOF` checks. The
-candidate qpdf adapter checks structure without rewriting the original bytes.
-No parser dependency is installed or configured. See the
-[I4 handoff](../docs/i4-documentary-integration.md) for approval and tests.
+DocumentPdfValidator in addition to the header and %%EOF checks.
+The candidate validator uses a managed qpdf 12.4.2 executable and rejects
+encrypted PDFs, damaged structures and warnings without repairing or
+rewriting the original bytes. Production integration remains pending.
+See the [I4 handoff](../docs/i4-documentary-integration.md) and
+[focused tests and local container measurements](../docs/i4-qpdf-local-results.md).
 
 PostgreSQL preserves the original bytes and computes SHA-256; the database
 trigger protects submitted versions and immutable registration fields. A
