@@ -1,0 +1,49 @@
+# Disposable and isolated; neither the database nor the API publishes host ports.
+services:
+  postgres:
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    platform: linux/amd64
+    command: [postgres, '-p', '55439']
+    environment:
+      POSTGRES_USER: i4_qpdf_full
+      POSTGRES_DB: i4_qpdf_full
+      POSTGRES_PASSWORD: ${I4_PG_PASSWORD:?generate a disposable password}
+    tmpfs:
+      - /var/lib/postgresql/data:size=128m
+    healthcheck:
+      test: [CMD, pg_isready, -p, '55439', -U, i4_qpdf_full, -d, i4_qpdf_full]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  backend:
+    image: trasu-i4-qpdf-full:${I4_BUDGET_MS:-5000}
+    platform: linux/amd64
+    build:
+      context: ../..
+      dockerfile: test/qpdf-full/Dockerfile.qpdf-full
+      args:
+        PDF_BUDGET_MS: ${I4_BUDGET_MS:-5000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '55439'
+      POSTGRES_USER: i4_qpdf_full
+      POSTGRES_DB: i4_qpdf_full
+      POSTGRES_PASSWORD: ${I4_PG_PASSWORD:?generate a disposable password}
+      I4_LOGIN_PASSWORD: ${I4_LOGIN_PASSWORD:?generate a fictitious login password}
+      PORT: '3000'
+      CORS_ORIGINS: https://i4-qpdf.invalid
+    cpus: 0.1
+    mem_limit: 512m
+    memswap_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  default:
+    internal: true
