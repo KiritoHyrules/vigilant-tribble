@@ -1,6 +1,7 @@
 # Integración documental I4 · PR #39 y #42
 
 Decisiones para revisión inmediata: [minuta para I1](i4-aprobacion-i1.md).
+Propuesta consolidada para ratificar: [P-02 a P-06](i4-be-009b-decisions.md).
 
 ## BE-009a: persistencia y transporte candidato
 
