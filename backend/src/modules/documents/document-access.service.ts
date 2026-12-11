@@ -15,6 +15,13 @@ export type DocumentVersionRequest = { caseId: string } & (
   | { operation: 'read' | 'edit'; projectId: string; versionId: string }
 );
 
+type DocumentVersionEvidence = Readonly<{
+  projectId: string;
+  versionId: string;
+  editRevision: number;
+  sha256: string;
+}>;
+
 /** No production implementation until P-05/P-06 are ratified. */
 export abstract class DocumentAccessGate {
   /** Resolve, lock/revalidate as applicable, and authorize the exact resource. */
@@ -27,7 +34,7 @@ export abstract class DocumentAccessGate {
   abstract recordSuccess(
     actor: CurrentActor,
     request: DocumentVersionRequest,
-    reference: { projectId: string; versionId: string; editRevision: number },
+    reference: DocumentVersionEvidence,
     tx: EntityManager,
   ): Promise<void>;
 }
@@ -92,6 +99,7 @@ export class DocumentAccessService {
             projectId: version.project_id,
             versionId: version.id,
             editRevision: version.edit_revision,
+            sha256: version.content_sha256.toString('hex'),
           },
           tx,
         );
