@@ -332,7 +332,7 @@ const latch = () => {
         reason: { status: 409 },
       });
       await expect(
-        documents.readExact(target.projectId, target.id),
+        documents.readExact(target.caseId, target.projectId, target.id),
       ).resolves.toMatchObject({
         content: pdf('original'),
         edit_revision: 0,
@@ -390,7 +390,7 @@ const latch = () => {
         { status: 'rejected', reason: { status: 409 } },
       ]);
       await expect(
-        documents.readExact(target.projectId, target.id),
+        documents.readExact(target.caseId, target.projectId, target.id),
       ).resolves.toMatchObject({
         content: pdf('new draft'),
         edit_revision: 1,
@@ -478,6 +478,199 @@ const latch = () => {
         ),
       ).rejects.toMatchObject({ status: 400 });
       expect(evidence.verifiesChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks the P-02/P-03 candidate constraints and carried remainder in a rolled-back transaction', async () => {
+      const { actor, target } = await draft();
+      const foreign = await draft();
+      const rollback = new Error('Discard candidate DDL and fixtures.');
+      await expect(
+        db.transaction(async (tx) => {
+          for (const file of [
+            '1795942000000-P03-rounds-and-lineage.sql',
+            '1795941000000-P02-observations-and-changes.sql',
+          ]) {
+            await tx.query(
+              readFileSync(
+                resolve(__dirname, '../src/database/proposals', file),
+                'utf8',
+              ),
+            );
+          }
+          const rejectsSql = async (
+            sql: string,
+            args: unknown[],
+            code: string,
+          ) => {
+            await tx.query('SAVEPOINT rejected_candidate_write');
+            try {
+              await expect(tx.query(sql, args)).rejects.toMatchObject({ code });
+            } finally {
+              await tx.query('ROLLBACK TO SAVEPOINT rejected_candidate_write');
+              await tx.query('RELEASE SAVEPOINT rejected_candidate_write');
+            }
+          };
+          const newAnchor = async (versionId: string) => {
+            // Digests are synthetic: this test checks relational constraints, not PDF extraction.
+            const [{ id }]: { id: string }[] = await tx.query(
+              `INSERT INTO document_pdf_anchor (version_id, edit_revision, content_sha256, extractor_profile,
+                 page_number, start_offset, end_offset, page_sha256, span_sha256)
+               SELECT id, edit_revision, content_sha256, 'fake-test-profile', 1, 0, 1,
+                      sha256(content), sha256(content) FROM document_version WHERE id=$1 RETURNING id`,
+              [versionId],
+            );
+            return id;
+          };
+          const observe = async (snapshot: ExactDocumentReview) => {
+            const submissionId = await insertReview(tx, snapshot, actor.id);
+            await tx.query(
+              `INSERT INTO document_review_decision (review_id, stage, actor_id, opened_at, kind, decided_at)
+               SELECT id, stage, assigned_to, opened_at, 'observe', opened_at FROM document_review WHERE id=$1`,
+              [snapshot.reviewId],
+            );
+            return submissionId;
+          };
+          const sourceSubmissionId = await observe(target);
+          const before = await newAnchor(target.id);
+          const wrongAnchor = await newAnchor(foreign.target.id);
+          const insertObservation = `INSERT INTO document_observation
+            (id, review_id, submission_id, version_id, edit_revision, content_sha256, anchor_id, reason)
+            SELECT $1, $2, id, version_id, edit_revision, content_sha256, $4, 'Fixture'
+            FROM document_review_submission WHERE id=$3`;
+          const observationId = randomUUID();
+          const covered = randomUUID();
+          const pending = randomUUID();
+          await rejectsSql(
+            insertObservation,
+            [observationId, target.reviewId, sourceSubmissionId, wrongAnchor],
+            '23503',
+          );
+          await tx.query(insertObservation, [
+            observationId,
+            target.reviewId,
+            sourceSubmissionId,
+            before,
+          ]);
+          await tx.query(
+            "INSERT INTO document_observation_aspect VALUES ($1,$2,'First'), ($1,$3,'Second')",
+            [observationId, covered, pending],
+          );
+          await rejectsSql(
+            `INSERT INTO document_review_submission (version_id, edit_revision, content_sha256, submitted_at, submitted_by)
+             SELECT version_id, edit_revision, content_sha256, submitted_at, submitted_by
+             FROM document_review_submission WHERE id=$1`,
+            [sourceSubmissionId],
+            '23505',
+          );
+          const newSuccessor = async (
+            source: ExactDocumentReview,
+            submissionId: string,
+            number: number,
+          ) => {
+            const [{ id, sha256 }]: { id: string; sha256: string }[] =
+              await tx.query(
+                `INSERT INTO document_version (project_id, version_number, content, author_id) VALUES ($1,$2,$3,$4)
+               RETURNING id, encode(content_sha256,'hex') AS sha256`,
+                [
+                  source.projectId,
+                  number,
+                  pdf(`successor-${number}`),
+                  actor.id,
+                ],
+              );
+            await tx.query(
+              `INSERT INTO document_subsanation_lineage (successor_version_id, project_id, successor_number,
+                 successor_revision, successor_sha256, source_version_id, source_number, source_submission_id, source_review_id)
+               VALUES ($1,$2,$3,0,decode($4,'hex'),$5,$6,$7,$8)`,
+              [
+                id,
+                source.projectId,
+                number,
+                sha256,
+                source.id,
+                number - 1,
+                submissionId,
+                source.reviewId,
+              ],
+            );
+            return {
+              ...source,
+              id,
+              sha256,
+              editRevision: 0,
+              reviewId: randomUUID(),
+            };
+          };
+          const v2 = await newSuccessor(target, sourceSubmissionId, 2);
+          const after = await newAnchor(v2.id);
+          await rejectsSql(
+            'UPDATE document_version SET content=$2, edit_revision=1 WHERE id=$1',
+            [v2.id, pdf('replacement')],
+            '23503',
+          );
+          await tx.query(
+            `INSERT INTO document_subsanation_aspect_scope
+             SELECT $1::uuid, $2::uuid, $3::uuid, observation_id, id, $3::uuid, NULL::uuid
+             FROM document_observation_aspect WHERE observation_id=$4`,
+            [v2.id, target.id, target.reviewId, observationId],
+          );
+          const changeId = randomUUID();
+          await tx.query(
+            `INSERT INTO document_subsanation_change VALUES
+             ($1,$2,0,decode($3,'hex'),$4,$5,$6,decode($7,'hex'),$8,$9)`,
+            [
+              v2.id,
+              changeId,
+              v2.sha256,
+              target.id,
+              sourceSubmissionId,
+              target.editRevision,
+              target.sha256,
+              before,
+              after,
+            ],
+          );
+          await tx.query(
+            'INSERT INTO document_observation_change_aspect VALUES ($1,$2,$3,$4)',
+            [v2.id, changeId, observationId, covered],
+          );
+          const v2Submission = await observe(v2);
+          const newObservation = randomUUID();
+          await tx.query(insertObservation, [
+            newObservation,
+            v2.reviewId,
+            v2Submission,
+            after,
+          ]);
+          const newAspect = randomUUID();
+          await tx.query(
+            "INSERT INTO document_observation_aspect VALUES ($1,$2,'New aspect')",
+            [newObservation, newAspect],
+          );
+          const v3 = await newSuccessor(v2, v2Submission, 3);
+          await tx.query(
+            `INSERT INTO document_subsanation_aspect_scope
+             SELECT $1::uuid, $2::uuid, $3::uuid, observation_id, aspect_id, origin_review_id, $2::uuid
+             FROM document_subsanation_pending_aspect WHERE successor_version_id=$2
+             UNION ALL SELECT $1::uuid, $2::uuid, $3::uuid, observation_id, id, $3::uuid, NULL::uuid
+             FROM document_observation_aspect WHERE observation_id=$4`,
+            [v3.id, v2.id, v2.reviewId, newObservation],
+          );
+          const remaining: { aspect_id: string; origin_review_id: string }[] =
+            await tx.query(
+              'SELECT aspect_id, origin_review_id FROM document_subsanation_pending_aspect WHERE successor_version_id=$1',
+              [v3.id],
+            );
+          expect(remaining).toHaveLength(2);
+          expect(remaining).toEqual(
+            expect.arrayContaining([
+              { aspect_id: pending, origin_review_id: target.reviewId },
+              { aspect_id: newAspect, origin_review_id: v2.reviewId },
+            ]),
+          );
+          throw rollback;
+        }),
+      ).rejects.toBe(rollback);
     });
   },
 );
