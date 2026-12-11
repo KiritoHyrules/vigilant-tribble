@@ -1,0 +1,36 @@
+# Local experiment: reuse the verified upstream build and synthetic corpus.
+FROM trasu-qpdf-lab:12.4.2 AS qpdf
+
+FROM qpdf AS build
+USER root
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY nest-cli.json tsconfig.json tsconfig.build.json ./
+COPY src ./src
+RUN npm run build && npm ci --offline --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM qpdf
+USER root
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY test/qpdf-full/run.mjs ./run.mjs
+RUN printf '%s\n' '#!/bin/sh' 'exec /usr/bin/prlimit --as=134217728:134217728 --core=0:0 -- /opt/qpdf/bin/qpdf "$@"' > /opt/qpdf/bin/qpdf-limited \
+    && chmod 0555 /opt/qpdf/bin/qpdf-limited
+ARG PDF_BUDGET_MS=5000
+ENV PDF_BUDGET_MS=$PDF_BUDGET_MS NODE_ENV=production
+# Change only the experimental image's compiled deadline, never workspace sources.
+RUN node --input-type=module -e '\
+    import assert from "node:assert/strict"; \
+    import { readFileSync, writeFileSync } from "node:fs"; \
+    const path = "dist/modules/documents/document-pdf.validation.js"; \
+    const source = readFileSync(path, "utf8"); \
+    const budget = process.env.PDF_BUDGET_MS; \
+    const original = "deadline = node_perf_hooks_1.performance.now() + 5_000"; \
+    assert.equal(source.split(original).length, 2); \
+    assert.ok(["5000", "12000"].includes(budget)); \
+    if (budget !== "5000") writeFileSync(path, source.replace(original, original.replace("5_000", budget)));'
+USER node
+RUN test "$(/opt/qpdf/bin/qpdf-limited --version | head -n 1)" = 'qpdf version 12.4.2'
+ENTRYPOINT ["node", "/app/run.mjs"]
